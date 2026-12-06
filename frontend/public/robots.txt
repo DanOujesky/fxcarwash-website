@@ -1,0 +1,13 @@
+# robots.txt — F.X. CarWash s.r.o.
+# https://www.fxcarwash.cz/
+
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /moje-karty
+Disallow: /profil
+Disallow: /kosik
+Disallow: /doprava
+Disallow: /souhrn
+
+Sitemap: https://www.fxcarwash.cz/sitemap.xml

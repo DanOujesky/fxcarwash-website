@@ -1,108 +1,79 @@
-import { useState, useRef } from "react";
+import { useRef, useState, type TouchEvent } from "react";
+import { ArrowLeftIcon, ArrowRightIcon } from "./Icons";
 
 type ImageSelectorProps = {
   image: string[];
+  alt?: string;
 };
 
 const API_URL = import.meta.env.VITE_API_URL;
 
-function resolveImageUrl(name: string): string {
-  if (name.startsWith("/") || name.startsWith("http://") || name.startsWith("https://")) {
-    return name;
-  }
+export function resolveImageUrl(name: string): string {
+  if (name.startsWith("/") || name.startsWith("http://") || name.startsWith("https://")) return name;
   return `${API_URL}/uploads/${name}`;
 }
 
-function ImageSelector({ image }: ImageSelectorProps) {
-  const [isHovered, setIsHovered] = useState(false);
-  const [imageIndex, setImageIndex] = useState(0);
+/** Cross-fading photo gallery used inside the news timeline frames. */
+function ImageSelector({ image, alt = "" }: ImageSelectorProps) {
+  const [index, setIndex] = useState(0);
   const [failed, setFailed] = useState<Record<number, boolean>>({});
-  const touchStartX = useRef<number | null>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
 
-  if (!image || image.length === 0) {
+  const images = image ?? [];
+  if (images.length === 0) {
     return (
-      <div className="h-full w-full bg-[#1b1b1b] flex items-center justify-center text-white/30 text-sm">
-        Bez obrázku
+      <div className="gallery">
+        <div className="gallery-empty">Bez fotografie</div>
       </div>
     );
   }
 
-  const safeIndex = Math.min(imageIndex, image.length - 1);
-  const currentSrc = resolveImageUrl(image[safeIndex]);
+  const count = images.length;
+  const safe = Math.min(index, count - 1);
+  const go = (d: number) => setIndex((i) => (i + d + count) % count);
 
-  function nextImage() {
-    setImageIndex((prev) => (prev < image.length - 1 ? prev + 1 : 0));
-  }
-  function backImage() {
-    setImageIndex((prev) => (prev > 0 ? prev - 1 : image.length - 1));
-  }
-
-  function handleTouchStart(e: React.TouchEvent) {
-    touchStartX.current = e.touches[0].clientX;
-  }
-  function handleTouchEnd(e: React.TouchEvent) {
-    if (touchStartX.current === null) return;
-    const diff = touchStartX.current - e.changedTouches[0].clientX;
-    if (Math.abs(diff) > 40) {
-      diff > 0 ? nextImage() : backImage();
-    }
-    touchStartX.current = null;
-  }
-
-  const showArrows = (isHovered || image.length > 1) && image.length > 1;
+  const onTouchStart = (e: TouchEvent) => {
+    touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  };
+  const onTouchEnd = (e: TouchEvent) => {
+    if (!touchStart.current) return;
+    const dx = e.changedTouches[0].clientX - touchStart.current.x;
+    const dy = e.changedTouches[0].clientY - touchStart.current.y;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
+    touchStart.current = null;
+  };
 
   return (
-    <div
-      className="h-full w-full relative"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-    >
-      {failed[safeIndex] ? (
-        <div className="h-full w-full bg-[#1b1b1b] flex items-center justify-center text-white/30 text-sm">
-          Obrázek nelze načíst
-        </div>
-      ) : (
-        <img
-          className="h-full w-full object-cover select-none"
-          src={currentSrc}
-          alt=""
-          draggable={false}
-          loading="lazy"
-          decoding="async"
-          onError={() => setFailed((prev) => ({ ...prev, [safeIndex]: true }))}
-        />
+    <div className="gallery" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      {images.map((src, i) =>
+        failed[i] ? null : (
+          <img
+            key={`${src}-${i}`}
+            src={resolveImageUrl(src)}
+            alt={i === safe ? alt : ""}
+            className={i === safe ? "is-active" : undefined}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            onError={() => setFailed((p) => ({ ...p, [i]: true }))}
+          />
+        ),
       )}
-      {showArrows && (
-        <button
-          onClick={nextImage}
-          className="absolute top-1/2 right-2 sm:right-4 -translate-y-1/2 p-2 rounded-full bg-black/30 hover:bg-black/50 transition"
-          aria-label="Další obrázek"
-        >
-          <img src="/icons/arrow_right.png" className="size-6 sm:size-10 invert-100" alt="" />
-        </button>
-      )}
-      {showArrows && (
-        <button
-          onClick={backImage}
-          className="absolute top-1/2 left-2 sm:left-4 -translate-y-1/2 p-2 rounded-full bg-black/30 hover:bg-black/50 transition"
-          aria-label="Předchozí obrázek"
-        >
-          <img src="/icons/arrow_left.png" className="size-6 sm:size-10 invert-100" alt="" />
-        </button>
-      )}
-      {image.length > 1 && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5">
-          {image.map((_, i) => (
-            <button
-              key={i}
-              onClick={() => setImageIndex(i)}
-              className={`w-1.5 h-1.5 rounded-full transition ${i === safeIndex ? "bg-white" : "bg-white/40"}`}
-              aria-label={`Obrázek ${i + 1}`}
-            />
-          ))}
-        </div>
+      {failed[safe] && <div className="gallery-empty">Fotografii nelze načíst</div>}
+      {count > 1 && (
+        <>
+          <span className="gallery-count">
+            {String(safe + 1).padStart(2, "0")} / {String(count).padStart(2, "0")}
+          </span>
+          <div className="gallery-nav">
+            <button type="button" className="gallery-btn" onClick={() => go(-1)} aria-label="Předchozí fotografie">
+              <ArrowLeftIcon />
+            </button>
+            <button type="button" className="gallery-btn" onClick={() => go(1)} aria-label="Další fotografie">
+              <ArrowRightIcon />
+            </button>
+          </div>
+        </>
       )}
     </div>
   );

@@ -2,19 +2,541 @@
 <html lang="cs">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link href="/src/style/index.css" rel="stylesheet" />
-    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
 
-    <title>F.X.Carwash</title>
+    <title>F.X. CarWash — bezkontaktní automyčka Horní Bříza, nonstop 24/7</title>
+    <meta
+      name="description"
+      content="Samoobslužná bezkontaktní automyčka v Horní Bříze u čerpací stanice MOL. 3 mycí boxy, 2 vysavače, předplacené F.X. karty, otevřeno nonstop 24/7."
+    />
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+    <meta name="author" content="F.X. CarWash s.r.o." />
+
+    <meta name="geo.region" content="CZ-PL" />
+    <meta name="geo.placename" content="Horní Bříza" />
+    <meta name="geo.position" content="49.8484;13.3734" />
+    <meta name="ICBM" content="49.8484, 13.3734" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="cs_CZ" />
+    <meta property="og:site_name" content="F.X. CarWash" />
+    <meta property="og:url" content="https://www.fxcarwash.cz/" />
+    <meta property="og:title" content="Bezkontaktní automyčka Horní Bříza 24/7 | F.X. CarWash" />
+    <meta
+      property="og:description"
+      content="Samoobslužná bezkontaktní automyčka v Horní Bříze u čerpací stanice MOL. 3 mycí boxy, 2 vysavače, otevřeno nonstop 24/7."
+    />
+    <meta property="og:image" content="https://www.fxcarwash.cz/assets/images/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Exteriér mycího centra F.X. CarWash v Horní Bříze" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Bezkontaktní automyčka Horní Bříza 24/7 | F.X. CarWash" />
+    <meta
+      name="twitter:description"
+      content="Samoobslužná bezkontaktní automyčka v Horní Bříze u čerpací stanice MOL. 3 mycí boxy, 2 vysavače, otevřeno nonstop 24/7."
+    />
+    <meta name="twitter:image" content="https://www.fxcarwash.cz/assets/images/og-image.jpg" />
+
+    <link rel="icon" href="/assets/images/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/assets/images/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png" />
+    <link rel="preload" href="/assets/fonts/ethnocentric-400-cs.woff2" as="font" type="font/woff2" crossorigin />
+
+      <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "https://www.fxcarwash.cz/#organization",
+          "name": "F.X. CarWash s.r.o.",
+          "alternateName": "F.X. CarWash",
+          "url": "https://www.fxcarwash.cz/",
+          "logo": {
+            "@type": "ImageObject",
+            "@id": "https://www.fxcarwash.cz/#logo",
+            "url": "https://www.fxcarwash.cz/assets/images/logo_homepage.png",
+            "contentUrl": "https://www.fxcarwash.cz/assets/images/logo_homepage.png",
+            "width": 886,
+            "height": 614,
+            "caption": "F.X. CarWash"
+          },
+          "image": {
+            "@id": "https://www.fxcarwash.cz/#logo"
+          },
+          "foundingDate": "2025",
+          "vatID": "CZ23579102",
+          "taxID": "23579102",
+          "identifier": [
+            {
+              "@type": "PropertyValue",
+              "name": "IČO",
+              "value": "23579102"
+            },
+            {
+              "@type": "PropertyValue",
+              "name": "DIČ",
+              "value": "CZ23579102"
+            }
+          ],
+          "email": "sales@fxcarwash.cz",
+          "telephone": "+420603159572",
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "Žižkova 1125",
+            "addressLocality": "Horoměřice",
+            "postalCode": "252 62",
+            "addressRegion": "Středočeský kraj",
+            "addressCountry": "CZ"
+          },
+          "contactPoint": [
+            {
+              "@type": "ContactPoint",
+              "telephone": "+420603159572",
+              "email": "sales@fxcarwash.cz",
+              "contactType": "customer service",
+              "areaServed": "CZ",
+              "availableLanguage": [
+                "cs",
+                "Czech"
+              ]
+            }
+          ],
+          "sameAs": [
+            "https://www.instagram.com/f.x.carwash/",
+            "https://facebook.com/61585347136984/",
+            "https://www.youtube.com/@F.X.Carwash"
+          ]
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://www.fxcarwash.cz/#website",
+          "url": "https://www.fxcarwash.cz/",
+          "name": "F.X. CarWash",
+          "description": "Bezkontaktní samoobslužné mycí centrum F.X. CarWash v Horní Bříze.",
+          "inLanguage": "cs-CZ",
+          "publisher": {
+            "@id": "https://www.fxcarwash.cz/#organization"
+          }
+        },
+        {
+          "@type": [
+            "AutoWash",
+            "LocalBusiness"
+          ],
+          "@id": "https://www.fxcarwash.cz/horni-briza#mycicentrum",
+          "name": "F.X. CarWash — mycí centrum Horní Bříza",
+          "alternateName": "F.X. CarWash Horní Bříza",
+          "description": "Samoobslužné bezkontaktní mycí centrum F.X. CarWash v Horní Bříze u čerpací stanice MOL. Tři mycí boxy s programy na disky, aktivní pěnu, hlavní mytí, vosk a leštění, dva výkonné vysavače a nonstop provoz 24 hodin denně, 7 dní v týdnu. Platit lze hotově, platební kartou i předplacenou kartou F.X.",
+          "url": "https://www.fxcarwash.cz/horni-briza",
+          "parentOrganization": {
+            "@id": "https://www.fxcarwash.cz/#organization"
+          },
+          "branchOf": {
+            "@id": "https://www.fxcarwash.cz/#organization"
+          },
+          "logo": {
+            "@id": "https://www.fxcarwash.cz/#logo"
+          },
+          "image": [
+            "https://www.fxcarwash.cz/assets/images/hero-exterior.jpg",
+            "https://www.fxcarwash.cz/assets/images/hero-action.webp",
+            "https://www.fxcarwash.cz/assets/images/hero-aerial.webp"
+          ],
+          "photo": "https://www.fxcarwash.cz/assets/images/hero-exterior.jpg",
+          "telephone": "+420603159572",
+          "email": "sales@fxcarwash.cz",
+          "priceRange": "$",
+          "currenciesAccepted": "CZK",
+          "paymentAccepted": "Hotovost, Platební karta, Předplacená karta F.X., Faktura",
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "K Černému mostu",
+            "addressLocality": "Horní Bříza",
+            "postalCode": "330 12",
+            "addressRegion": "Plzeňský kraj",
+            "addressCountry": "CZ"
+          },
+          "geo": {
+            "@type": "GeoCoordinates",
+            "latitude": 49.8484,
+            "longitude": 13.3734
+          },
+          "hasMap": "https://www.google.com/maps/search/?api=1&query=F.X.+CarWash+K+%C4%8Cern%C3%A9mu+mostu+Horn%C3%AD+B%C5%99%C3%ADza",
+          "publicAccess": true,
+          "smokingAllowed": false,
+          "openingHoursSpecification": [
+            {
+              "@type": "OpeningHoursSpecification",
+              "dayOfWeek": [
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday",
+                "Sunday"
+              ],
+              "opens": "00:00",
+              "closes": "23:59"
+            }
+          ],
+          "areaServed": [
+            {
+              "@type": "City",
+              "name": "Horní Bříza"
+            },
+            {
+              "@type": "City",
+              "name": "Plzeň"
+            },
+            {
+              "@type": "City",
+              "name": "Kaznějov"
+            },
+            {
+              "@type": "City",
+              "name": "Třemošná"
+            },
+            {
+              "@type": "AdministrativeArea",
+              "name": "okres Plzeň-sever"
+            }
+          ],
+          "amenityFeature": [
+            {
+              "@type": "LocationFeatureSpecification",
+              "name": "3 samoobslužné mycí boxy",
+              "value": true
+            },
+            {
+              "@type": "LocationFeatureSpecification",
+              "name": "2 výkonné vysavače",
+              "value": true
+            },
+            {
+              "@type": "LocationFeatureSpecification",
+              "name": "Bezkontaktní technologie mytí",
+              "value": true
+            },
+            {
+              "@type": "LocationFeatureSpecification",
+              "name": "Nonstop provoz 24/7",
+              "value": true
+            },
+            {
+              "@type": "LocationFeatureSpecification",
+              "name": "Měnička peněz",
+              "value": true
+            },
+            {
+              "@type": "LocationFeatureSpecification",
+              "name": "Platba platební kartou",
+              "value": true
+            },
+            {
+              "@type": "LocationFeatureSpecification",
+              "name": "Doplnění nemrznoucí směsi do ostřikovačů",
+              "value": true
+            },
+            {
+              "@type": "LocationFeatureSpecification",
+              "name": "Venkovní posezení",
+              "value": true
+            }
+          ],
+          "hasOfferCatalog": {
+            "@type": "OfferCatalog",
+            "name": "Mycí programy a služby F.X. CarWash",
+            "itemListElement": [
+              {
+                "@type": "Offer",
+                "itemOffered": {
+                  "@type": "Service",
+                  "name": "Mytí disků kol",
+                  "description": "Speciální přípravek odstraňující brzdový prach a odolné nečistoty z disků (žlutý program).",
+                  "serviceType": "Bezkontaktní mytí vozu"
+                },
+                "priceCurrency": "CZK",
+                "availability": "https://schema.org/InStock"
+              },
+              {
+                "@type": "Offer",
+                "itemOffered": {
+                  "@type": "Service",
+                  "name": "Aktivní pěna",
+                  "description": "Aktivní pěna nanesená na celé vozidlo změkčí a uvolní nečistoty před hlavním mytím (červený program).",
+                  "serviceType": "Bezkontaktní mytí vozu"
+                },
+                "priceCurrency": "CZK",
+                "availability": "https://schema.org/InStock"
+              },
+              {
+                "@type": "Offer",
+                "itemOffered": {
+                  "@type": "Service",
+                  "name": "Hlavní mytí",
+                  "description": "Vysoký tlak a horká voda s čisticím prostředkem pro důkladné umytí celého vozidla (modrý program).",
+                  "serviceType": "Bezkontaktní mytí vozu"
+                },
+                "priceCurrency": "CZK",
+                "availability": "https://schema.org/InStock"
+              },
+              {
+                "@type": "Offer",
+                "itemOffered": {
+                  "@type": "Service",
+                  "name": "Oplach vodou",
+                  "description": "Důkladný oplach zbytků čisticích prostředků a nečistot čistou vodou (modrý program).",
+                  "serviceType": "Bezkontaktní mytí vozu"
+                },
+                "priceCurrency": "CZK",
+                "availability": "https://schema.org/InStock"
+              },
+              {
+                "@type": "Offer",
+                "itemOffered": {
+                  "@type": "Service",
+                  "name": "Voskování horkým voskem",
+                  "description": "Ochranná vrstva horkého vosku chránící lak před vnějšími vlivy a podporující lesk (modrý program).",
+                  "serviceType": "Bezkontaktní mytí vozu"
+                },
+                "priceCurrency": "CZK",
+                "availability": "https://schema.org/InStock"
+              },
+              {
+                "@type": "Offer",
+                "itemOffered": {
+                  "@type": "Service",
+                  "name": "Závěrečný oplach a leštění",
+                  "description": "Oplach demineralizovanou vodou s přísadou pro sušení bez skvrn a map po kapkách (modrý program).",
+                  "serviceType": "Bezkontaktní mytí vozu"
+                },
+                "priceCurrency": "CZK",
+                "availability": "https://schema.org/InStock"
+              },
+              {
+                "@type": "Offer",
+                "itemOffered": {
+                  "@type": "Service",
+                  "name": "Vysávání interiéru",
+                  "description": "Dva výkonné vysavače dostupné nonstop, bez rezervace.",
+                  "serviceType": "Bezkontaktní mytí vozu"
+                },
+                "priceCurrency": "CZK",
+                "availability": "https://schema.org/InStock"
+              },
+              {
+                "@type": "Offer",
+                "itemOffered": {
+                  "@type": "Service",
+                  "name": "Předplacené karty F.X.",
+                  "description": "Zvýhodněné předplacené karty s dobitím 500–10 000 Kč, platností 24 měsíců a věrnostním bonusem.",
+                  "serviceType": "Bezkontaktní mytí vozu"
+                },
+                "priceCurrency": "CZK",
+                "availability": "https://schema.org/InStock"
+              },
+              {
+                "@type": "Offer",
+                "itemOffered": {
+                  "@type": "Service",
+                  "name": "Firemní mytí na fakturu",
+                  "description": "Program pro firmy — mytí na fakturu a předplacené karty jako zaměstnanecký benefit nebo dárek pro partnery.",
+                  "serviceType": "Bezkontaktní mytí vozu"
+                },
+                "priceCurrency": "CZK",
+                "availability": "https://schema.org/InStock"
+              }
+            ]
+          },
+          "makesOffer": {
+            "@type": "Offer",
+            "name": "Bezkontaktní samoobslužné mytí vozu",
+            "priceCurrency": "CZK",
+            "availability": "https://schema.org/InStock"
+          },
+          "sameAs": [
+            "https://www.instagram.com/f.x.carwash/",
+            "https://facebook.com/61585347136984/",
+            "https://www.youtube.com/@F.X.Carwash"
+          ],
+          "potentialAction": [
+            {
+              "@type": "ViewAction",
+              "target": "https://www.google.com/maps/search/?api=1&query=F.X.+CarWash+K+%C4%8Cern%C3%A9mu+mostu+Horn%C3%AD+B%C5%99%C3%ADza",
+              "name": "Zobrazit trasu v Mapách"
+            }
+          ]
+        },
+        {
+          "@type": "WebPage",
+          "@id": "https://www.fxcarwash.cz/horni-briza#webpage",
+          "url": "https://www.fxcarwash.cz/horni-briza",
+          "name": "Bezkontaktní automyčka Horní Bříza 24/7 | F.X. CarWash",
+          "description": "Samoobslužná bezkontaktní automyčka v Horní Bříze u čerpací stanice MOL. 3 mycí boxy, 2 vysavače, otevřeno nonstop 24/7.",
+          "inLanguage": "cs-CZ",
+          "isPartOf": {
+            "@id": "https://www.fxcarwash.cz/#website"
+          },
+          "about": {
+            "@id": "https://www.fxcarwash.cz/horni-briza#mycicentrum"
+          },
+          "primaryImageOfPage": {
+            "@type": "ImageObject",
+            "url": "https://www.fxcarwash.cz/assets/images/hero-exterior.jpg",
+            "contentUrl": "https://www.fxcarwash.cz/assets/images/hero-exterior.jpg",
+            "width": 1800,
+            "height": 1350,
+            "caption": "Exteriér mycího centra F.X. CarWash v Horní Bříze"
+          },
+          "breadcrumb": {
+            "@id": "https://www.fxcarwash.cz/horni-briza#breadcrumb"
+          },
+          "speakable": {
+            "@type": "SpeakableSpecification",
+            "cssSelector": [
+              ".hero-sub",
+              "#o-nas .lead"
+            ]
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "@id": "https://www.fxcarwash.cz/horni-briza#breadcrumb",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Úvod",
+              "item": "https://www.fxcarwash.cz/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Mycí centrum Horní Bříza",
+              "item": "https://www.fxcarwash.cz/horni-briza"
+            }
+          ]
+        },
+        {
+          "@type": "HowTo",
+          "@id": "https://www.fxcarwash.cz/horni-briza#postup-myti",
+          "name": "Jak umýt vůz v bezkontaktní myčce F.X. CarWash krok za krokem",
+          "description": "Doporučené pořadí mycích programů v samoobslužném boxu F.X. CarWash — od mytí disků přes aktivní pěnu a hlavní mytí až po vosk a závěrečné leštění.",
+          "inLanguage": "cs-CZ",
+          "totalTime": "PT15M",
+          "image": "https://www.fxcarwash.cz/assets/images/hero-action.webp",
+          "tool": [
+            {
+              "@type": "HowToTool",
+              "name": "Pistole na disky (žlutá hadice)"
+            },
+            {
+              "@type": "HowToTool",
+              "name": "Pistole na aktivní pěnu (červená hadice)"
+            },
+            {
+              "@type": "HowToTool",
+              "name": "Hlavní mycí pistole (modrá hadice)"
+            }
+          ],
+          "step": [
+            {
+              "@type": "HowToStep",
+              "position": 1,
+              "name": "Mytí disků",
+              "text": "Začněte důkladným očištěním kol. Speciální přípravek pomáhá odstranit brzdový prach a další odolné nečistoty z disků.",
+              "url": "https://www.fxcarwash.cz/horni-briza#programy",
+              "itemListElement": [
+                {
+                  "@type": "HowToDirection",
+                  "text": "Použijte pistoli na disky – žlutá hadice."
+                }
+              ]
+            },
+            {
+              "@type": "HowToStep",
+              "position": 2,
+              "name": "Aktivní pěna",
+              "text": "Naneste aktivní pěnu rovnoměrně na celé vozidlo zdola nahoru a nechte ji přibližně 30 sekund působit. Aktivní pěna změkčí a uvolní nečistoty před hlavním mytím.",
+              "url": "https://www.fxcarwash.cz/horni-briza#programy",
+              "itemListElement": [
+                {
+                  "@type": "HowToDirection",
+                  "text": "Použijte pistoli na pěnu – červená hadice."
+                }
+              ]
+            },
+            {
+              "@type": "HowToStep",
+              "position": 3,
+              "name": "Hlavní mytí",
+              "text": "Pomocí vysokého tlaku a horké vody s čisticím prostředkem důkladně umyjte celé vozidlo a odstraňte nečistoty uvolněné aktivní pěnou.",
+              "url": "https://www.fxcarwash.cz/horni-briza#programy",
+              "itemListElement": [
+                {
+                  "@type": "HowToDirection",
+                  "text": "Použijte hlavní mycí pistoli – modrá hadice."
+                }
+              ]
+            },
+            {
+              "@type": "HowToStep",
+              "position": 4,
+              "name": "Oplach vodou",
+              "text": "Čistou vodou důkladně opláchněte z vozidla zbytky čisticích prostředků a nečistot.",
+              "url": "https://www.fxcarwash.cz/horni-briza#programy",
+              "itemListElement": [
+                {
+                  "@type": "HowToDirection",
+                  "text": "Použijte hlavní mycí pistoli – modrá hadice."
+                }
+              ]
+            },
+            {
+              "@type": "HowToStep",
+              "position": 5,
+              "name": "Voskování",
+              "text": "Nanesením horkého vosku vytvoříte na povrchu ochrannou vrstvu, která pomáhá chránit lak před vnějšími vlivy a zároveň podporuje jeho lesk.",
+              "url": "https://www.fxcarwash.cz/horni-briza#programy",
+              "itemListElement": [
+                {
+                  "@type": "HowToDirection",
+                  "text": "Použijte hlavní mycí pistoli – modrá hadice."
+                }
+              ]
+            },
+            {
+              "@type": "HowToStep",
+              "position": 6,
+              "name": "Závěrečný oplach a leštění",
+              "text": "Posledním krokem je oplach demineralizovanou vodou s přísadou pro lepší výsledek sušení. Díky tomu může vůz přirozeně uschnout bez nežádoucích skvrn a map po kapkách vody.",
+              "url": "https://www.fxcarwash.cz/horni-briza#programy",
+              "itemListElement": [
+                {
+                  "@type": "HowToDirection",
+                  "text": "Použijte hlavní mycí pistoli – modrá hadice."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+      </script>
   </head>
   <body>
+    <noscript>
+      <p style="padding:24px;font-family:sans-serif;color:#fff;background:#000">
+        F.X. CarWash — bezkontaktní automyčka, K Černému mostu, 330 12 Horní Bříza. Otevřeno nonstop 24/7.
+        Tel. +420 603 159 572, sales@fxcarwash.cz. Pro plnou funkčnost webu povolte JavaScript.
+      </p>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

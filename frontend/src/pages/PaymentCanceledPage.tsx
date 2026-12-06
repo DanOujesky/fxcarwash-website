@@ -1,58 +1,40 @@
-import { useSearchParams, Link } from "react-router-dom";
-import Header from "../components/Header";
-import Footer from "../components/Footer";
+import { Link, useSearchParams } from "react-router-dom";
+import PageShell from "../components/layout/PageShell";
+import { CloseIcon } from "../components/Icons";
 
 function PaymentCanceledPage() {
   const [searchParams] = useSearchParams();
   const orderId = searchParams.get("id");
 
   return (
-    <div className="min-h-screen body-bg-color pt-[121px] sm:pt-[185px] text-white">
-      <Header homePage={false} logo={false} withoutPadding />
-
-      <div className="max-w-[720px] mx-auto px-6 py-12">
-        <div className="flex flex-col items-center gap-6 w-full header-color border border-white/10 rounded-xl p-8 shadow-lg text-center">
-          <img
-            src="/icons/cancel_icon.svg"
-            alt="canceled"
-            className="w-14 h-14"
-          />
-
-          <p className="text-lg font-medium">Platba byla zrušena</p>
-
-          <div>
-            <p className="text-sm text-white/70 max-w-md">
-              Platba nebyla dokončena.
-            </p>
-            <p className="text-sm text-white/70 max-w-md">
-              Pokud došlo k chybě, můžete objednávku zkusit zaplatit znovu.
-            </p>
-          </div>
-
+    <PageShell title="Platba zrušena" width="narrow">
+      <div className="result-wrap">
+        <div className="result panel-box reveal">
+          <span className="result-icon result-icon--muted" aria-hidden="true">
+            <CloseIcon />
+          </span>
+          <p className="result-label">Platba nedokončena</p>
+          <h1 className="result-title">Platba byla zrušena</h1>
+          <p className="result-text">
+            Nic jsme Vám nestrhli. Pokud došlo k chybě, můžete objednávku zkusit zaplatit znovu — košík zůstal zachován.
+          </p>
           {orderId && (
-            <p className="text-xs text-white/50">Číslo objednávky: {orderId}</p>
+            <p className="result-code">
+              <span>Číslo objednávky</span>
+              <strong>{orderId}</strong>
+            </p>
           )}
-
-          <div className="flex flex-col gap-4 pt-6 w-full">
-            <Link
-              to="/kosik"
-              className="flex-1 bg-green-500 hover:bg-green-600 text-white py-3 rounded-lg transition text-center"
-            >
-              Zpět do košíku
+          <div className="actions actions--stack">
+            <Link to="/kosik" className="btn btn-white">
+              Zpět do košíku <span aria-hidden="true">→</span>
             </Link>
-
-            <Link
-              to="/"
-              className="flex-1 border border-white/20 text-white py-3 rounded-lg text-center hover:bg-white/5 transition"
-            >
-              Domů
+            <Link to="/horni-briza" className="btn btn-ghost">
+              Zpět na web
             </Link>
           </div>
         </div>
       </div>
-
-      <Footer />
-    </div>
+    </PageShell>
   );
 }
 

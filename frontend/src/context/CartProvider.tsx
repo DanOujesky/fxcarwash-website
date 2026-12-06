@@ -45,8 +45,8 @@ export const CartProvider = ({ children }: CartProviderProps) => {
   };
 
   const updateCartQuantity = (temp_id: string, newQuantity: number) => {
-    setCart((prevCart) =>
-      prevCart.map((item) =>
+    updateCart(
+      cart.map((item) =>
         item.temp_id === temp_id ? { ...item, quantity: newQuantity } : item,
       ),
     );

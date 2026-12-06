@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useToast } from "../context/ToastContext";
-import Header from "../components/Header";
-import Footer from "../components/Footer";
+import PageShell from "../components/layout/PageShell";
+import PageLoader from "../components/PageLoader";
+import { ImageIcon } from "../components/Icons";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -68,24 +69,16 @@ interface AdminStats {
   };
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  CANCELLED: "Zrušeno",
+  REFUNDED: "Vráceno",
+  SHIPPED: "Odesláno",
+};
+
 const statusBadge = (status: string) => {
-  const map: Record<string, string> = {
-    CANCELLED: "bg-red-500/20 text-red-400",
-    REFUNDED: "bg-purple-500/20 text-purple-400",
-    SHIPPED: "bg-blue-500/20 text-blue-400",
-  };
-  const statusLabels: Record<string, string> = {
-    CANCELLED: "Zrušeno",
-    REFUNDED: "Vráceno",
-    SHIPPED: "Odesláno",
-  };
-  const cls = map[status];
-  if (!cls) return null;
-  return (
-    <span className={`px-2 py-0.5 rounded text-xs font-medium ${cls}`}>
-      {statusLabels[status] ?? status}
-    </span>
-  );
+  const label = STATUS_LABELS[status];
+  if (!label) return null;
+  return <span className={`timeline-date${status === "CANCELLED" ? " is-danger" : ""}`} style={{ margin: "0 0 0 8px" }}>{label}</span>;
 };
 
 function AdminPage() {
@@ -344,399 +337,359 @@ function AdminPage() {
     }
   };
 
-  if (loading || !user) {
-    return <div className="bg-black min-h-screen" />;
-  }
+  if (loading || !user || user.role !== "ADMIN") return <PageLoader />;
 
-  if (user.role !== "ADMIN") {
-    return <div className="bg-black min-h-screen" />;
-  }
+  const handleLogout = async () => {
+    setLogoutLoading(true);
+    await logout();
+    navigate("/login", { replace: true });
+  };
+
+  const imgCount = (n: number) => `${n} ${n === 1 ? "obrázek" : n < 5 ? "obrázky" : "obrázků"}`;
 
   return (
-    <div className="min-h-screen pt-[121px] sm:pt-[185px] body-bg-color">
-      <Header account={false} homePage={false} logo={false} withoutPadding={true} />
-
-      <div className="max-w-[900px] mx-auto px-4 sm:px-6 py-12">
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-10">
-          <h1 className="text-3xl sm:text-4xl font-bold text-white tracking-wide">
-            Admin panel
-          </h1>
-          <button
-            onClick={async () => {
-              setLogoutLoading(true);
-              await logout();
-              navigate("/login", { replace: true });
-            }}
-            disabled={logoutLoading}
-            className="bg-white/10 hover:bg-white/15 disabled:opacity-50 disabled:cursor-not-allowed text-white/80 px-5 py-2 rounded-lg text-sm font-medium transition"
-          >
-            {logoutLoading ? "Odhlašuji..." : "Odhlásit se"}
+    <PageShell title="Administrace" kicker="F.X. CarWash" heading="Administrace">
+      <div className="admin-head account-bar">
+        <div className="account-who">
+          <span className="account-avatar" aria-hidden="true">
+            <span>AD</span>
+          </span>
+          <div>
+            <p className="account-name">
+              {user.firstName} {user.lastName}
+            </p>
+            <p className="account-mail">{user.email}</p>
+          </div>
+        </div>
+        <div className="actions" style={{ marginTop: 0 }}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { fetchStats(); fetchNews(); }}>
+            Obnovit data
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={handleLogout} disabled={logoutLoading}>
+            {logoutLoading ? "Odhlašuji…" : "Odhlásit se"}
           </button>
         </div>
+      </div>
 
-        <div className="bg-[#1b1b1b] border border-white/10 rounded-xl p-6 mb-6">
-          <h2 className="text-xl font-semibold text-white mb-5">Karty</h2>
-          {statsLoading ? (
-            <div className="text-white/40 text-sm">Načítám...</div>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <div className="bg-green-500/10 border border-green-500/20 rounded-lg p-4">
-                <div className="text-green-400 text-xs uppercase tracking-wider mb-1">Dostupné</div>
-                <div className="text-2xl font-bold text-green-400">{stats?.cards.inStock ?? 0}</div>
-                <div className="text-white/40 text-xs mt-1">IN_STOCK</div>
-              </div>
-              <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-4">
-                <div className="text-blue-400 text-xs uppercase tracking-wider mb-1">Přiřazené</div>
-                <div className="text-2xl font-bold text-blue-400">{stats?.cards.assigned ?? 0}</div>
-                <div className="text-white/40 text-xs mt-1">ASSIGNED</div>
-              </div>
-              <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-4">
-                <div className="text-yellow-400 text-xs uppercase tracking-wider mb-1">Blokované</div>
-                <div className="text-2xl font-bold text-yellow-400">{stats?.cards.blocked ?? 0}</div>
-                <div className="text-white/40 text-xs mt-1">BLOCKED</div>
-              </div>
-              <div className="bg-white/5 border border-white/10 rounded-lg p-4">
-                <div className="text-white/60 text-xs uppercase tracking-wider mb-1">Celkem karet</div>
-                <div className="text-2xl font-bold text-white">{stats?.cards.total ?? 0}</div>
-                <div className="text-white/40 text-xs mt-1">TOTAL</div>
-              </div>
+      {/* ---------- Karty ---------- */}
+      <section className="panel-box">
+        <h2 className="panel-title">Karty</h2>
+        {statsLoading ? (
+          <p className="muted">Načítám…</p>
+        ) : (
+          <div className="stat-boxes">
+            <div className="stat-box stat-box--accent">
+              <span className="stat-box-label">Dostupné</span>
+              <span className="stat-box-value">{stats?.cards.inStock ?? 0}</span>
+              <span className="stat-box-code">IN_STOCK</span>
             </div>
-          )}
-        </div>
+            <div className="stat-box">
+              <span className="stat-box-label">Přiřazené</span>
+              <span className="stat-box-value">{stats?.cards.assigned ?? 0}</span>
+              <span className="stat-box-code">ASSIGNED</span>
+            </div>
+            <div className="stat-box stat-box--warn">
+              <span className="stat-box-label">Blokované</span>
+              <span className="stat-box-value">{stats?.cards.blocked ?? 0}</span>
+              <span className="stat-box-code">BLOCKED</span>
+            </div>
+            <div className="stat-box">
+              <span className="stat-box-label">Celkem karet</span>
+              <span className="stat-box-value">{stats?.cards.total ?? 0}</span>
+              <span className="stat-box-code">TOTAL</span>
+            </div>
+          </div>
+        )}
+      </section>
 
-        <div className="bg-[#1b1b1b] border border-white/10 rounded-xl p-6 mb-6">
-          <h2 className="text-xl font-semibold text-white mb-5">Import karet</h2>
+      {/* ---------- Import ---------- */}
+      <section className="panel-box">
+        <h2 className="panel-title">Import karet</h2>
+        <p className="panel-sub">CSV se sloupci číslo karty a identifikátor — první řádek je hlavička.</p>
+        <div className="field">
+          <label htmlFor="csv">CSV data</label>
           <textarea
+            id="csv"
+            className="mono-area"
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
             placeholder={"number,identifier\n065,4251023030\n066,4251023031"}
             rows={6}
-            className="w-full bg-[#252525] border border-white/10 rounded-lg px-4 py-3 text-white/80 text-sm font-mono placeholder-white/30 focus:outline-none focus:border-white/30 resize-y mb-4"
           />
-          <div className="flex items-center gap-4 flex-wrap">
-            <button
-              onClick={handleImport}
-              disabled={importLoading}
-              className="bg-green-500 hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-lg text-sm font-medium transition"
-            >
-              {importLoading ? "Importuji..." : "Importovat"}
-            </button>
-            {importResult && (
-              <span className="text-sm text-white/60">
-                Importováno: <span className="text-green-400 font-semibold">{importResult.imported}</span>
-                , přeskočeno: <span className="text-yellow-400 font-semibold">{importResult.skipped}</span>
-              </span>
-            )}
-          </div>
         </div>
+        <div className="actions" style={{ marginTop: 0, alignItems: "center" }}>
+          <button type="button" className="btn btn-white btn-sm" onClick={handleImport} disabled={importLoading}>
+            {importLoading ? "Importuji…" : "Importovat"}
+          </button>
+          {importResult && (
+            <span className="result-inline">
+              Importováno: <strong>{importResult.imported}</strong> · přeskočeno: <strong>{importResult.skipped}</strong>
+            </span>
+          )}
+        </div>
+      </section>
 
-        <div className="bg-[#1b1b1b] border border-white/10 rounded-xl p-6 mb-6">
-          <h2 className="text-xl font-semibold text-white mb-5">Odebrat kartu z účtu</h2>
-          <div className="flex gap-3 flex-wrap">
+      {/* ---------- Reclaim ---------- */}
+      <section className="panel-box">
+        <h2 className="panel-title">Odebrat kartu z účtu</h2>
+        <p className="panel-sub">Karta se vrátí mezi dostupné a zmizí zákazníkovi z účtu.</p>
+        <form
+          className="inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleReclaim();
+          }}
+        >
+          <div className="field">
+            <label htmlFor="reclaim">Číslo karty</label>
             <input
+              id="reclaim"
               type="text"
               value={reclaimNumber}
               onChange={(e) => setReclaimNumber(e.target.value)}
-              placeholder="Číslo karty (např. 065)"
-              className="flex-1 min-w-[200px] bg-[#252525] border border-white/10 rounded-lg px-4 py-2.5 text-white placeholder-white/30 text-sm focus:outline-none focus:border-white/30"
-              onKeyDown={(e) => { if (e.key === "Enter") handleReclaim(); }}
+              placeholder="např. 065"
             />
-            <button
-              onClick={handleReclaim}
-              disabled={reclaimLoading}
-              className="bg-green-500 hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-lg text-sm font-medium transition"
-            >
-              {reclaimLoading ? "Odebírám..." : "Odebrat kartu"}
-            </button>
           </div>
-        </div>
+          <button type="submit" className="btn btn-white btn-sm" disabled={reclaimLoading}>
+            {reclaimLoading ? "Odebírám…" : "Odebrat kartu"}
+          </button>
+        </form>
+      </section>
 
-        <div className="bg-[#1b1b1b] border border-white/10 rounded-xl p-6 mb-6">
-          <h2 className="text-xl font-semibold text-white mb-5">Statistiky e-shopu</h2>
-
-          {statsLoading ? (
-            <div className="text-white/40 text-sm">Načítám...</div>
-          ) : (
-            <>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
-                <div className="bg-[#252525] border border-white/10 rounded-lg p-4 flex flex-col justify-between">
-                  <div className="text-white/50 text-xs uppercase tracking-wider">Celkem objednávek</div>
-                  <div className="text-2xl font-bold text-white">{stats?.orders.total ?? 0}</div>
-                </div>
-                <div className="bg-[#252525] border border-white/10 rounded-lg p-4 flex flex-col justify-between">
-                  <div className="text-white/50 text-xs uppercase tracking-wider">Uživatelé celkem</div>
-                  <div className="text-2xl font-bold text-blue-400">{stats?.users.total ?? 0}</div>
-                </div>
-                <div className="col-span-2 bg-[#252525] border border-white/10 rounded-lg p-4 flex flex-col justify-between">
-                  <div className="text-white/50 text-xs uppercase tracking-wider">Celkový obrat</div>
-                  <div className="text-2xl font-bold text-green-400">
-                    {(stats?.orders.totalRevenue ?? 0).toLocaleString("cs-CZ")} Kč
-                  </div>
-                </div>
+      {/* ---------- Stats ---------- */}
+      <section className="panel-box">
+        <h2 className="panel-title">Statistiky e-shopu</h2>
+        {statsLoading ? (
+          <p className="muted">Načítám…</p>
+        ) : (
+          <>
+            <div className="stat-boxes">
+              <div className="stat-box">
+                <span className="stat-box-label">Objednávky</span>
+                <span className="stat-box-value">{stats?.orders.total ?? 0}</span>
+                <span className="stat-box-code">zaplaceno {stats?.orders.paid ?? 0}</span>
               </div>
+              <div className="stat-box">
+                <span className="stat-box-label">Uživatelé</span>
+                <span className="stat-box-value">{stats?.users.total ?? 0}</span>
+                <span className="stat-box-code">+{stats?.users.newLast30Days ?? 0} za 30 dní</span>
+              </div>
+              <div className="stat-box stat-box--wide stat-box--accent">
+                <span className="stat-box-label">Celkový obrat</span>
+                <span className="stat-box-value">{(stats?.orders.totalRevenue ?? 0).toLocaleString("cs-CZ")} Kč</span>
+                <span className="stat-box-code">
+                  Ø kredit / objednávka {Math.round(stats?.creditStats?.avgCreditPerOrder ?? 0).toLocaleString("cs-CZ")}
+                </span>
+              </div>
+            </div>
 
-              {stats && stats.topProducts.length > 0 && (
-                <div className="mb-8">
-                  <h3 className="text-sm font-semibold text-white/60 uppercase tracking-wider mb-3">Top produkty</h3>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-white/10">
-                          <th className="text-left text-white/40 font-normal pb-2 pr-4">Název</th>
-                          <th className="text-right text-white/40 font-normal pb-2 pr-4">Počet</th>
-                          <th className="text-right text-white/40 font-normal pb-2">Obrat</th>
+            {stats && stats.topProducts.length > 0 && (
+              <>
+                <h3 className="subhead">Top produkty</h3>
+                <div className="table-scroll">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Název</th>
+                        <th className="num">Počet</th>
+                        <th className="num">Obrat</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stats.topProducts.map((p, i) => (
+                        <tr key={i}>
+                          <td>{p.name}</td>
+                          <td className="num">{p.count}</td>
+                          <td className="num">{p.revenue.toLocaleString("cs-CZ")} Kč</td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        {stats.topProducts.map((p, i) => (
-                          <tr key={i} className="border-b border-white/5">
-                            <td className="py-2.5 pr-4 text-white/80">{p.name}</td>
-                            <td className="py-2.5 pr-4 text-right text-white/60">{p.count}</td>
-                            <td className="py-2.5 text-right text-white/60">
-                              {p.revenue.toLocaleString("cs-CZ")} Kč
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              )}
+              </>
+            )}
 
-              {stats && stats.recentOrders.length > 0 && (
-                <div>
-                  <h3 className="text-sm font-semibold text-white/60 uppercase tracking-wider mb-3">Poslední objednávky</h3>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-white/10">
-                          <th className="text-left text-white/40 font-normal pb-2 pr-4">Číslo</th>
-                          <th className="hidden sm:table-cell text-left text-white/40 font-normal pb-2 pr-4">Uživatel</th>
-                          <th className="text-right text-white/40 font-normal pb-2 pr-4">Cena</th>
-                          <th className="text-right text-white/40 font-normal pb-2">Datum</th>
+            {stats && stats.recentOrders.length > 0 && (
+              <>
+                <h3 className="subhead">Poslední objednávky</h3>
+                <div className="table-scroll">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Číslo</th>
+                        <th className="hide-sm">Uživatel</th>
+                        <th className="num">Cena</th>
+                        <th className="num">Datum</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stats.recentOrders.map((o, i) => (
+                        <tr key={i}>
+                          <td className="mono">
+                            {o.orderFullNumber} {statusBadge(o.status)}
+                          </td>
+                          <td className="hide-sm muted">{o.userEmail}</td>
+                          <td className="num">{o.totalPrice.toLocaleString("cs-CZ")} Kč</td>
+                          <td className="num muted">{new Date(o.createdAt).toLocaleDateString("cs-CZ")}</td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        {stats.recentOrders.map((o, i) => (
-                          <tr key={i} className="border-b border-white/5">
-                            <td className="py-2.5 pr-4 text-white font-mono text-xs">{o.orderFullNumber}</td>
-                            <td className="hidden sm:table-cell py-2.5 pr-4 text-white/60 truncate max-w-[150px]">{o.userEmail}</td>
-                            <td className="py-2.5 pr-4 text-right text-white/80 whitespace-nowrap">
-                              {o.totalPrice.toLocaleString("cs-CZ")} Kč
-                            </td>
-                            <td className="py-2.5 text-right text-white/40 text-xs whitespace-nowrap">
-                              {new Date(o.createdAt).toLocaleDateString("cs-CZ")}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              )}
+              </>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* ---------- News ---------- */}
+      <section className="panel-box">
+        <h2 className="panel-title">Novinky</h2>
+        <p className="panel-sub">Zobrazují se na webu v sekci Novinky (časová osa), nejnovější nahoře.</p>
+
+        <div className="field">
+          <label htmlFor="news-title">Název</label>
+          <input id="news-title" type="text" value={newsTitle} onChange={(e) => setNewsTitle(e.target.value)} placeholder="Název novinky" />
+        </div>
+        <div className="field">
+          <label htmlFor="news-text">Text</label>
+          <textarea id="news-text" value={newsText} onChange={(e) => setNewsText(e.target.value)} placeholder="Text novinky" rows={5} />
+        </div>
+        <div className="field">
+          <label className="file-pick">
+            <ImageIcon />
+            <span>
+              {newsFiles.length > 0
+                ? `${imgCount(newsFiles.length)} vybráno — klikněte pro přidání dalších (převedou se na WebP)`
+                : "Vyberte fotografie (volitelné)"}
+            </span>
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                const picked = Array.from(e.target.files ?? []);
+                setNewsFiles((prev) => [...prev, ...picked]);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          {newsFiles.length > 0 && (
+            <>
+              <p className="field-hint">Přetažením změníte pořadí.</p>
+              <EditNewFilesPreview files={newsFiles} setFiles={setNewsFiles} onClear={() => setNewsFiles([])} />
             </>
           )}
         </div>
+        <button type="button" className="btn btn-white btn-sm" onClick={handleCreateNews} disabled={newsSaving}>
+          {newsSaving ? "Ukládám…" : "Přidat novinku"}
+        </button>
 
-        <div className="bg-[#1b1b1b] border border-white/10 rounded-xl p-6 mb-6">
-          <h2 className="text-xl font-semibold text-white mb-5">Správa novinky</h2>
-
-          <div className="flex flex-col gap-3 mb-6">
-            <input
-              type="text"
-              value={newsTitle}
-              onChange={(e) => setNewsTitle(e.target.value)}
-              placeholder="Název novinky"
-              className="w-full bg-[#252525] border border-white/10 rounded-lg px-4 py-2.5 text-white placeholder-white/30 text-sm focus:outline-none focus:border-white/30"
-            />
-            <textarea
-              value={newsText}
-              onChange={(e) => setNewsText(e.target.value)}
-              placeholder="Text novinky"
-              rows={4}
-              className="w-full bg-[#252525] border border-white/10 rounded-lg px-4 py-3 text-white/80 text-sm placeholder-white/30 focus:outline-none focus:border-white/30 resize-y"
-            />
-            <div className="flex flex-col gap-2">
-              <label className="w-full bg-[#252525] border border-white/10 rounded-lg px-4 py-2.5 text-white/50 text-sm cursor-pointer hover:border-white/30 transition">
-                {newsFiles.length > 0
-                  ? `${newsFiles.length} obrázek vybrán (bude převeden na WebP)`
-                  : "Vyberte obrázky (volitelné)"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  className="hidden"
-                  onChange={(e) => {
-                    const picked = Array.from(e.target.files ?? []);
-                    setNewsFiles((prev) => [...prev, ...picked]);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-              {newsFiles.length > 0 && (
-                <>
-                  <span className="text-white/40 text-xs">Přetáhni pro změnu pořadí:</span>
-                  <EditNewFilesPreview
-                    files={newsFiles}
-                    setFiles={setNewsFiles}
-                    onClear={() => setNewsFiles([])}
-                  />
-                </>
-              )}
-            </div>
-            <button
-              onClick={handleCreateNews}
-              disabled={newsSaving}
-              className="self-start bg-green-500 hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-lg text-sm font-medium transition"
-            >
-              {newsSaving ? "Ukládám..." : "Přidat novinku"}
-            </button>
-          </div>
-
-          <h3 className="text-sm font-semibold text-white/60 uppercase tracking-wider mb-3">Existující novinky</h3>
-          {newsLoading ? (
-            <div className="text-white/40 text-sm">Načítám...</div>
-          ) : newsList.length === 0 ? (
-            <div className="flex flex-col gap-3">
-              <div className="text-white/40 text-sm">Žádné novinky v databázi</div>
-              <button
-                onClick={handleSeedNews}
-                disabled={seedingNews}
-                className="self-start bg-white/10 hover:bg-white/15 disabled:opacity-50 disabled:cursor-not-allowed text-white/80 px-5 py-2 rounded-lg text-sm font-medium transition"
-              >
-                {seedingNews ? "Importuji..." : "Importovat výchozí novinky"}
+        <h3 className="subhead">Existující novinky</h3>
+        {newsLoading ? (
+          <p className="muted">Načítám…</p>
+        ) : newsList.length === 0 ? (
+          <div>
+            <p className="muted">Žádné novinky v databázi.</p>
+            <div className="actions">
+              <button type="button" className="btn btn-ghost btn-sm" onClick={handleSeedNews} disabled={seedingNews}>
+                {seedingNews ? "Importuji…" : "Importovat výchozí novinky"}
               </button>
             </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {newsList.map((n) => (
-                <div key={n.id} className="bg-[#252525] border border-white/10 rounded-lg px-4 py-3">
-                  {editingId === n.id ? (
-                    // Editační formulář
-                    <div className="flex flex-col gap-3">
-                      <input
-                        type="text"
-                        value={editTitle}
-                        onChange={(e) => setEditTitle(e.target.value)}
-                        placeholder="Název novinky"
-                        className="w-full bg-[#1b1b1b] border border-white/10 rounded-lg px-3 py-2 text-white placeholder-white/30 text-sm focus:outline-none focus:border-white/30"
-                      />
-                      <textarea
-                        value={editText}
-                        onChange={(e) => setEditText(e.target.value)}
-                        placeholder="Text novinky"
-                        rows={8}
-                        className="w-full bg-[#1b1b1b] border border-white/10 rounded-lg px-3 py-2 text-white/80 text-sm placeholder-white/30 focus:outline-none focus:border-white/30 resize-y"
-                      />
-
-                      {editImages.length > 0 && (
-                        <div className="flex flex-col gap-2">
-                          <span className="text-white/40 text-xs">Aktuální obrázky ({editImages.length}) — přetáhni pro změnu pořadí:</span>
-                          <SavedImagesGrid
-                            images={editImages}
-                            setImages={setEditImages}
-                          />
-                        </div>
-                      )}
-
-                      <div className="flex flex-col gap-2">
-                        <label className="w-full bg-[#1b1b1b] border border-white/10 rounded-lg px-3 py-2 text-white/50 text-sm cursor-pointer hover:border-white/30 transition">
+          </div>
+        ) : (
+          <ul className="news-admin-list">
+            {newsList.map((n) => (
+              <li key={n.id} className="news-admin-item">
+                {editingId === n.id ? (
+                  <div>
+                    <div className="field">
+                      <label htmlFor={`edit-title-${n.id}`}>Název</label>
+                      <input id={`edit-title-${n.id}`} type="text" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label htmlFor={`edit-text-${n.id}`}>Text</label>
+                      <textarea id={`edit-text-${n.id}`} value={editText} onChange={(e) => setEditText(e.target.value)} rows={8} />
+                    </div>
+                    {editImages.length > 0 && (
+                      <div className="field">
+                        <p className="field-legend">Aktuální fotografie ({editImages.length}) — přetažením změníte pořadí</p>
+                        <SavedImagesGrid images={editImages} setImages={setEditImages} />
+                      </div>
+                    )}
+                    <div className="field">
+                      <label className="file-pick">
+                        <ImageIcon />
+                        <span>
                           {editNewFiles.length > 0
-                            ? `${editNewFiles.length} nový obrázek k nahrání (klikni pro přidání dalších)`
-                            : "Přidat nové obrázky (volitelné)"}
-                          <input
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            className="hidden"
-                            onChange={(e) => {
-                              const picked = Array.from(e.target.files ?? []);
-                              setEditNewFiles((prev) => [...prev, ...picked]);
-                              e.target.value = "";
-                            }}
-                          />
-                        </label>
-                        {editNewFiles.length > 0 && (
-                          <EditNewFilesPreview
-                            files={editNewFiles}
-                            setFiles={setEditNewFiles}
-                            onClear={() => setEditNewFiles([])}
-                          />
-                        )}
-                      </div>
-
-                      <div className="flex gap-2">
-                        <button
-                          onClick={handleSaveEdit}
-                          disabled={editSaving}
-                          className="bg-green-500 hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2 rounded-lg text-sm font-medium transition"
-                        >
-                          {editSaving ? "Ukládám..." : "Uložit změny"}
-                        </button>
-                        <button
-                          onClick={() => setEditingId(null)}
-                          disabled={editSaving}
-                          className="bg-white/10 hover:bg-white/15 disabled:opacity-50 text-white/80 px-5 py-2 rounded-lg text-sm font-medium transition"
-                        >
-                          Zrušit
-                        </button>
-                      </div>
+                            ? `${imgCount(editNewFiles.length)} k nahrání — klikněte pro přidání dalších`
+                            : "Přidat nové fotografie (volitelné)"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          hidden
+                          onChange={(e) => {
+                            const picked = Array.from(e.target.files ?? []);
+                            setEditNewFiles((prev) => [...prev, ...picked]);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                      {editNewFiles.length > 0 && (
+                        <EditNewFilesPreview files={editNewFiles} setFiles={setEditNewFiles} onClear={() => setEditNewFiles([])} />
+                      )}
                     </div>
-                  ) : (
-                    // Zobrazení novinky
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex-1 min-w-0">
-                        <div className="text-white text-sm font-medium truncate">{n.title}</div>
-                        <div className="text-white/40 text-xs mt-0.5">
-                          {new Date(n.createdAt).toLocaleDateString("cs-CZ")}
-                          {n.image.length > 0 && ` · ${n.image.length} ${n.image.length === 1 ? "obrázek" : n.image.length < 5 ? "obrázky" : "obrázků"}`}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        {confirmDeleteId === n.id ? (
-                          <>
-                            <span className="text-white/50 text-xs">Opravdu smazat?</span>
-                            <button
-                              onClick={() => handleDeleteNews(n.id)}
-                              className="text-red-400 hover:text-red-300 text-xs font-medium whitespace-nowrap transition"
-                            >
-                              Ano
-                            </button>
-                            <button
-                              onClick={() => setConfirmDeleteId(null)}
-                              className="text-white/40 hover:text-white/70 text-xs whitespace-nowrap transition"
-                            >
-                              Ne
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              onClick={() => handleStartEdit(n)}
-                              className="text-blue-400 hover:text-blue-300 text-xs whitespace-nowrap transition"
-                            >
-                              Upravit
-                            </button>
-                            <button
-                              onClick={() => setConfirmDeleteId(n.id)}
-                              className="text-red-400 hover:text-red-300 text-xs whitespace-nowrap transition"
-                            >
-                              Smazat
-                            </button>
-                          </>
-                        )}
-                      </div>
+                    <div className="actions" style={{ marginTop: 0 }}>
+                      <button type="button" className="btn btn-white btn-sm" onClick={handleSaveEdit} disabled={editSaving}>
+                        {editSaving ? "Ukládám…" : "Uložit změny"}
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingId(null)} disabled={editSaving}>
+                        Zrušit
+                      </button>
                     </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <Footer />
-    </div>
+                  </div>
+                ) : (
+                  <div className="news-admin-row">
+                    <div style={{ minWidth: 0 }}>
+                      <p className="news-admin-title">{n.title}</p>
+                      <p className="news-admin-meta">
+                        {new Date(n.createdAt).toLocaleDateString("cs-CZ")}
+                        {n.image.length > 0 && ` · ${imgCount(n.image.length)}`}
+                      </p>
+                    </div>
+                    <div className="news-admin-tools">
+                      {confirmDeleteId === n.id ? (
+                        <>
+                          <span className="muted">Opravdu smazat?</span>
+                          <button type="button" className="is-danger" onClick={() => handleDeleteNews(n.id)}>
+                            Ano
+                          </button>
+                          <button type="button" onClick={() => setConfirmDeleteId(null)}>
+                            Ne
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button type="button" onClick={() => handleStartEdit(n)}>
+                            Upravit
+                          </button>
+                          <button type="button" className="is-danger" onClick={() => setConfirmDeleteId(n.id)}>
+                            Smazat
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </PageShell>
   );
 }
 
@@ -793,9 +746,6 @@ function useReorder<T>(items: T[], setItems: (next: T[]) => void) {
   return { handlersFor };
 }
 
-const tileClass =
-  "relative group aspect-square bg-[#1b1b1b] border border-white/10 rounded overflow-hidden cursor-move transition data-[dragging=true]:opacity-40 data-[over=true]:ring-2 data-[over=true]:ring-blue-400";
-
 type SavedImagesGridProps = {
   images: string[];
   setImages: (next: string[]) => void;
@@ -804,29 +754,20 @@ type SavedImagesGridProps = {
 function SavedImagesGrid({ images, setImages }: SavedImagesGridProps) {
   const { handlersFor } = useReorder(images, setImages);
   return (
-    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
+    <div className="thumbs">
       {images.map((img, i) => (
-        <div key={`${img}-${i}`} className={tileClass} {...handlersFor(i)}>
-          <img
-            src={resolveImageUrl(img)}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-            className="w-full h-full object-cover pointer-events-none"
-          />
+        <div key={`${img}-${i}`} className="thumb" {...handlersFor(i)}>
+          <img src={resolveImageUrl(img)} alt="" loading="lazy" decoding="async" draggable={false} />
           <button
             type="button"
+            className="thumb-x"
             onClick={() => setImages(images.filter((_, j) => j !== i))}
-            className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 hover:bg-red-500 text-white text-sm leading-none flex items-center justify-center transition opacity-0 group-hover:opacity-100 focus:opacity-100"
             title="Odebrat obrázek"
             aria-label="Odebrat obrázek"
           >
             ×
           </button>
-          <div className="absolute bottom-0 left-0 bg-black/60 text-white/80 text-[10px] font-medium px-1.5 py-0.5 rounded-tr">
-            #{i + 1}
-          </div>
+          <span className="thumb-n">#{i + 1}</span>
         </div>
       ))}
     </div>
@@ -846,42 +787,30 @@ function EditNewFilesPreview({ files, setFiles, onClear }: EditNewFilesPreviewPr
       urls.forEach((u) => URL.revokeObjectURL(u));
     };
   }, [urls]);
-
   const { handlersFor } = useReorder(files, setFiles);
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
+    <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
+      <div className="thumbs">
         {files.map((file, i) => (
-          <div key={`${file.name}-${i}`} className={tileClass} {...handlersFor(i)}>
-            <img
-              src={urls[i]}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              draggable={false}
-              className="w-full h-full object-cover pointer-events-none"
-            />
+          <div key={`${file.name}-${i}`} className="thumb" {...handlersFor(i)}>
+            <img src={urls[i]} alt="" loading="lazy" decoding="async" draggable={false} />
             <button
               type="button"
+              className="thumb-x"
               onClick={() => setFiles(files.filter((_, j) => j !== i))}
-              className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 hover:bg-red-500 text-white text-sm leading-none flex items-center justify-center transition opacity-0 group-hover:opacity-100 focus:opacity-100"
               title={`Odebrat ${file.name}`}
               aria-label="Odebrat soubor"
             >
               ×
             </button>
-            <div className="absolute bottom-0 inset-x-0 bg-black/60 text-white/80 text-[10px] px-1 py-0.5 truncate">
+            <span className="thumb-n">
               #{i + 1} {file.name}
-            </div>
+            </span>
           </div>
         ))}
       </div>
-      <button
-        type="button"
-        onClick={onClear}
-        className="self-start text-white/40 hover:text-white/70 text-xs transition"
-      >
+      <button type="button" className="text-link" onClick={onClear} style={{ justifySelf: "start" }}>
         Zrušit výběr
       </button>
     </div>
