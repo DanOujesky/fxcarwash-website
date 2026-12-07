@@ -89,9 +89,13 @@ export async function sendOrderConfirmation(order: OrderMailData, invoicePdf: Bu
   const onlyTopup = order.items.every((i) => !i.delivery);
   const firstTopup = order.items.find((i) => !i.delivery);
 
-  const subject = onlyTopup && firstTopup?.cardNumber
+  // Když se kredit nepodařilo připsat, nesmíme tvrdit, že je připsaný
+  const credited = onlyTopup && !hasProblem;
+  const subject = credited && firstTopup?.cardNumber
     ? `Kredit byl připsán na kartu č. ${firstTopup.cardNumber}`
-    : `Potvrzení objednávky č. ${order.orderIdentifier}`;
+    : onlyTopup
+      ? `Platba za dobití kreditu přijata – objednávka č. ${order.orderIdentifier}`
+      : `Potvrzení objednávky č. ${order.orderIdentifier}`;
 
   const blocks: EmailBlock[] = [
     {
@@ -123,9 +127,9 @@ export async function sendOrderConfirmation(order: OrderMailData, invoicePdf: Bu
   });
 
   const mail = renderEmail({
-    preheader: onlyTopup ? `Kredit je připsaný. Celkem ${czk(order.totalPrice)}.` : `Objednávka č. ${order.orderIdentifier} je zaplacená. Celkem ${czk(order.totalPrice)}.`,
+    preheader: credited ? `Kredit je připsaný. Celkem ${czk(order.totalPrice)}.` : `Objednávka č. ${order.orderIdentifier} je zaplacená. Celkem ${czk(order.totalPrice)}.`,
     kicker: `Objednávka č. ${order.orderIdentifier}`,
-    heading: onlyTopup ? "Kredit je připsaný" : "Děkujeme za objednávku",
+    heading: credited ? "Kredit je připsaný" : onlyTopup ? "Platba přijata" : "Děkujeme za objednávku",
     greeting: hello(order),
     blocks,
     cta: { label: "Moje karty", url: `${APP_URL}/moje-karty` },
@@ -149,7 +153,7 @@ export async function sendOrderCompletedEmail(order: OrderMailData, vouchers: At
     greeting: hello(order),
     blocks: [
       { type: "paragraph", text: "omlouváme se za zdržení. Vaši objednávku jsme dokončili a vše je připravené." },
-      ...(cards.length ? [{ type: "details", rows: [["Čísla karet", cards.join(", ")]] } as EmailBlock] : []),
+      ...(cards.length ? [{ type: "details", rows: [[cards.length > 1 ? "Čísla karet" : "Číslo karty", cards.join(", ")]] } as EmailBlock] : []),
       ...(vouchers ? [{ type: "paragraph", text: "Dárkový poukaz s věnováním najdete v příloze – stačí ho vytisknout." } as EmailBlock] : []),
       itemsBlock(order, "Obsah objednávky"),
     ],
@@ -176,7 +180,7 @@ export async function sendShippedEmail(order: OrderMailData) {
       {
         type: "details",
         rows: [
-          ...(cards.length ? ([["Čísla karet", cards.join(", ")]] as [string, string][]) : []),
+          ...(cards.length ? ([[cards.length > 1 ? "Čísla karet" : "Číslo karty", cards.join(", ")]] as [string, string][]) : []),
           ...(tracking ? ([["Číslo zásilky", tracking]] as [string, string][]) : []),
           ["Adresa", [order.address, `${order.zipCode ?? ""} ${order.city ?? ""}`.trim()].filter(Boolean).join(", ")],
         ],
@@ -202,7 +206,7 @@ export async function sendReadyForPickupEmail(order: OrderMailData) {
         type: "details",
         rows: [
           ["Místo", `Mycí centrum F.X. CarWash\n${COMPANY.washAddress}`],
-          ...(cards.length ? ([["Čísla karet", cards.join(", ")]] as [string, string][]) : []),
+          ...(cards.length ? ([[cards.length > 1 ? "Čísla karet" : "Číslo karty", cards.join(", ")]] as [string, string][]) : []),
           ["Číslo objednávky", String(order.orderIdentifier)],
         ],
       },
@@ -321,7 +325,7 @@ export async function sendNewOrderNotification(order: OrderMailData, invoicePdf:
 /** Nízká zásoba karet ve skladu. */
 export async function sendLowStockAlert(remaining: number) {
   const mail = renderEmail({
-    preheader: `Ve skladu zbývá ${czCount(remaining, "karta", "karty", "karet")}.`,
+    preheader: `Ve skladu ${remaining >= 2 && remaining <= 4 ? "zbývají" : "zbývá"} ${czCount(remaining, "karta", "karty", "karet")}.`,
     kicker: "Sklad karet",
     heading: remaining === 0 ? "Sklad karet je prázdný" : "Dochází karty",
     blocks: [
@@ -331,7 +335,7 @@ export async function sendLowStockAlert(remaining: number) {
         text:
           remaining === 0
             ? "Ve skladu nezbývá žádná volná karta. Zákazníci si teď nemohou novou kartu objednat (mohou se zapsat do pořadníku)."
-            : `Ve skladu zbývá ${czCount(remaining, "volná karta", "volné karty", "volných karet")}. Doplňte zásobu, ať zákazníkům karty nedojdou.`,
+            : `Ve skladu ${remaining >= 2 && remaining <= 4 ? "zbývají" : "zbývá"} ${czCount(remaining, "volná karta", "volné karty", "volných karet")}. Doplňte zásobu, ať zákazníkům karty nedojdou.`,
       },
       {
         type: "steps",

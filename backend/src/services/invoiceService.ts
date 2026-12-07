@@ -80,13 +80,14 @@ async function htmlToPdf(html: string): Promise<Buffer> {
 export function describeItem(item: OrderItem): { title: string; lines: string[] } {
   const lines: string[] = [];
   if (item.delivery) {
-    if (item.credit) lines.push(`Kredit ${item.credit.toLocaleString("cs-CZ")} Kč na každou kartu`);
-    if (item.assignedCards.length) lines.push(`Čísla karet: ${item.assignedCards.join(", ")}`);
+    const many = item.quantity > 1;
+    if (item.credit) lines.push(`Kredit ${item.credit.toLocaleString("cs-CZ")} Kč${many ? " na každou kartu" : ""}`);
+    if (item.assignedCards.length) lines.push(`${item.assignedCards.length > 1 ? "Čísla karet" : "Číslo karty"}: ${item.assignedCards.join(", ")}`);
     lines.push(`Doručení: ${item.shipping === "op" ? "osobní převzetí v mycím centru" : "Česká pošta"}`);
     if (item.giftTo) lines.push(`Dárek pro: ${item.giftTo}`);
   } else {
     if (item.cardNumber) lines.push(`Karta č. ${item.cardNumber}`);
-    if (item.credit) lines.push(`Připsaný kredit ${item.credit.toLocaleString("cs-CZ")} Kč`);
+    if (item.credit) lines.push(`Kredit na kartu ${item.credit.toLocaleString("cs-CZ")} Kč`);
   }
   return { title: item.name, lines };
 }
@@ -182,6 +183,21 @@ export async function renderInvoicePdf(order: OrderForDoc, issuedAt: Date = orde
     })
     .join("");
 
+  // Sleva ze slevového kódu jako samostatný záporný řádek, aby řádky dávaly součet faktury
+  const discountRow = (() => {
+    if (!order.promoDiscount) return "";
+    const d = splitVat(order.promoDiscount);
+    return `<tr>
+        <td><div class="item-title">Sleva${order.promoCodeText ? ` – kód ${esc(order.promoCodeText)}` : ""}</div></td>
+        <td>1</td>
+        <td>−${money(d.gross)}</td>
+        <td>−${money(d.base)}</td>
+        <td>21 %</td>
+        <td>−${money(d.vat)}</td>
+        <td><strong>−${money(d.gross)}</strong></td>
+      </tr>`;
+  })();
+
   const { base, vat, gross } = splitVat(order.totalPrice);
 
   const body = `
@@ -197,10 +213,10 @@ export async function renderInvoicePdf(order: OrderForDoc, issuedAt: Date = orde
     </div>
     <table class="items">
       <thead><tr><th style="width:38%">Popis plnění</th><th>Ks</th><th>Cena/ks</th><th>Základ</th><th>DPH %</th><th>DPH</th><th>Celkem</th></tr></thead>
-      <tbody>${rows}</tbody>
+      <tbody>${rows}${discountRow}</tbody>
     </table>
     <div class="bottom">
-      <div class="paid"><strong>Uhrazeno</strong>Faktura byla zaplacena platební kartou dne ${date(order.createdAt)}. Neplaťte.</div>
+      <div class="paid"><strong>Uhrazeno</strong>Faktura byla zaplacena platební kartou dne <span style="white-space:nowrap">${date(order.createdAt)}</span>. Neplaťte.</div>
       <div class="totals">
         <div class="row"><span>Základ daně 21 %</span><span>${money(base)}</span></div>
         <div class="row"><span>DPH 21 %</span><span>${money(vat)}</span></div>
