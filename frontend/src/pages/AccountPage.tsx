@@ -163,7 +163,8 @@ function AccountPage() {
               →
             </span>
           </button>
-          <div className={`side-action side-action--form reveal${claimOpen ? " is-open" : ""}`}>
+          <div className="reveal">
+          <div className={`side-action side-action--form${claimOpen ? " is-open" : ""}`}>
             {claimOpen ? (
               <form onSubmit={submitClaim} noValidate className="claim-form">
                 <span className="side-action-title">Přidat dárkovou kartu</span>
@@ -208,6 +209,7 @@ function AccountPage() {
                 </span>
               </button>
             )}
+          </div>
           </div>
           <Link to="/kosik" className="side-action reveal">
             <span>

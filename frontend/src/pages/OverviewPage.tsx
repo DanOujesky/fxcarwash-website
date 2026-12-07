@@ -194,7 +194,7 @@ function OverviewPage() {
                   <div>
                     <span className="cart-item-tag">{isNewCard ? (item.gift ? "Dárková karta" : "Nová karta") : "Dobití kreditu"}</span>
                     <h3 className="cart-item-title">
-                      {isNewCard ? `F.X. karta v hodnotě ${formatCurrency(item.price)}` : `Dobití kreditu ${formatCurrency(item.price)}`}
+                      {isNewCard ? `${item.gift ? "Dárková " : ""}F.X. karta v hodnotě ${formatCurrency(item.price)}` : `Dobití kreditu ${formatCurrency(item.price)}`}
                     </h3>
                     {item.gift && (
                       <p className="cart-item-meta">
