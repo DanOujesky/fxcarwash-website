@@ -218,6 +218,10 @@
   column-gap: 18px;
 }
 .field:last-child { margin-bottom: 0; }
+/* Mezery ve dvojici řeší mřížka (na mobilu jsou pole pod sebou), ne okraje jednotlivých polí */
+.field-row { row-gap: 20px; margin-bottom: 20px; }
+.field-row > .field { margin-bottom: 0; }
+.field-row:last-child { margin-bottom: 0; }
 
 /* password reveal */
 .input-wrap { position: relative; }
@@ -1498,3 +1502,6 @@ html { scroll-padding-top: calc(var(--header-h) + var(--announce-h, 0px) + 12px)
 .promo-code { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.06em; padding: 2px 8px; border: 1px solid var(--line-dark); margin-right: 8px; }
 .promo-code-input { display: flex; gap: 10px; align-items: center; }
 .promo-code-input input { flex: 1; text-transform: uppercase; letter-spacing: 0.06em; }
+
+/* Telefonní čísla se nikdy nelámou na dva řádky */
+a[href^="tel:"] { white-space: nowrap; }
