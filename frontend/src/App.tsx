@@ -1,53 +1,80 @@
-import { Route, Routes } from "react-router";
+import { lazy, Suspense } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router";
 
-import { AuthProvider } from "./context/AuthProvider";
 import { AuthRedirectHandler } from "./utils/AuthRedirectHandler";
-import { ToastProvider } from "./context/ToastContext";
 import { ToastContainer } from "./components/Toast";
-
-import HomePage from "./pages/HomePage";
-import AboutPage from "./pages/AboutPage";
-import NewsPage from "./pages/NewsPage";
-import PartnersPage from "./pages/PartnersPage";
-import ContactPage from "./pages/ContactPage";
-import OfferPage from "./pages/OfferPage";
-import WashProgramsPage from "./pages/WashProgramsPage";
-import LoginPage from "./pages/LoginPage";
-import RegisterPage from "./pages/RegisterPage";
-import ForgetPasswordPage from "./pages/ForgetPasswordPage";
-import ResetPasswordSentPage from "./pages/ResetPasswordSentPage";
-import AccountPage from "./pages/AccountPage";
-import ProfilePage from "./pages/ProfilePage";
-import NewPasswordPage from "./pages/NewPasswordPage";
-import PaymentSuccessPage from "./pages/PaymentSuccessPage";
-import PaymentCanceledPage from "./pages/PaymentCanceledPage";
-import GetCreditPage from "./pages/GetCreditPage";
-import GetCardPage from "./pages/GetCardPage";
-import CartPage from "./pages/CartPage";
-import DeliveryPage from "./pages/DeliveryPage";
-import OverviewPage from "./pages/OverviewPage";
 import ScrollToTop from "./components/ScrollToTop";
-import BussinessConditions from "./pages/BussinessConditions";
-import AdminPage from "./pages/AdminPage";
+import GlobalEffects from "./components/GlobalEffects";
+import AnnouncementBar from "./components/AnnouncementBar";
 import EshopGate from "./components/EshopGate";
+import PageLoader from "./components/PageLoader";
+import { LANDING_PATH } from "./constants/site";
+
+import GatewayPage from "./pages/GatewayPage";
+import LandingPage from "./pages/LandingPage";
+import TermsPage from "./pages/TermsPage";
+import PrivacyPage from "./pages/PrivacyPage";
+import { ComingSoonPage, NotFoundPage } from "./pages/ComingSoonPage";
+const LoginPage = lazy(() => import("./pages/LoginPage"));
+const RegisterPage = lazy(() => import("./pages/RegisterPage"));
+const ForgetPasswordPage = lazy(() => import("./pages/ForgetPasswordPage"));
+const ResetPasswordSentPage = lazy(() => import("./pages/ResetPasswordSentPage"));
+const AccountPage = lazy(() => import("./pages/AccountPage"));
+const ProfilePage = lazy(() => import("./pages/ProfilePage"));
+const NewPasswordPage = lazy(() => import("./pages/NewPasswordPage"));
+const PaymentSuccessPage = lazy(() => import("./pages/PaymentSuccessPage"));
+const PaymentCanceledPage = lazy(() => import("./pages/PaymentCanceledPage"));
+const GetCreditPage = lazy(() => import("./pages/GetCreditPage"));
+const GetCardPage = lazy(() => import("./pages/GetCardPage"));
+const CartPage = lazy(() => import("./pages/CartPage"));
+const DeliveryPage = lazy(() => import("./pages/DeliveryPage"));
+const OverviewPage = lazy(() => import("./pages/OverviewPage"));
+const AdminPage = lazy(() => import("./pages/AdminPage"));
+
+/** Old multi-page URLs now live as sections of the one-pager. */
+const LEGACY_SECTIONS: Record<string, string> = {
+  "o-nas": "o-nas",
+  nabidka: "nabidka",
+  "programy-na-myti": "programy",
+  firmy: "firmy",
+  novinky: "novinky",
+  kontakt: "kontakt",
+};
+
+/** Keeps ?query (e.g. ?preview=…) when redirecting. */
+function KeepSearchRedirect({ to }: { to: string }) {
+  const { search } = useLocation();
+  const [path, hash] = to.split("#");
+  return <Navigate to={`${path}${search}${hash ? `#${hash}` : ""}`} replace />;
+}
 
 function App() {
   return (
-    <ToastProvider>
-    <AuthProvider>
+    <>
       <ToastContainer />
       <ScrollToTop />
+      <GlobalEffects />
+      <AnnouncementBar />
+      <Suspense fallback={<PageLoader />}>
       <Routes>
-        <Route index element={<HomePage />} />
-        <Route path="o-nas" element={<AboutPage />} />
-        <Route path="novinky" element={<NewsPage />} />
-        <Route path="nabidka" element={<OfferPage />} />
-        <Route path="programy-na-myti" element={<WashProgramsPage />} />
-        <Route path="firmy" element={<PartnersPage />} />
-        <Route path="kontakt" element={<ContactPage />} />
+        <Route index element={<GatewayPage />} />
+        <Route path="horni-briza" element={<LandingPage />} />
+        <Route path="pripravujeme" element={<ComingSoonPage />} />
+        <Route path="obchodni-podminky" element={<TermsPage />} />
+        <Route path="ochrana-osobnich-udaju" element={<PrivacyPage />} />
+
+        {Object.entries(LEGACY_SECTIONS).map(([from, id]) => (
+          <Route key={from} path={from} element={<KeepSearchRedirect to={`${LANDING_PATH}#${id}`} />} />
+        ))}
+        <Route path="index.html" element={<KeepSearchRedirect to="/" />} />
+        <Route path="horni-briza.html" element={<KeepSearchRedirect to={LANDING_PATH} />} />
+        <Route path="pripravujeme.html" element={<KeepSearchRedirect to="/pripravujeme" />} />
+        <Route path="obchodni-podminky.html" element={<KeepSearchRedirect to="/obchodni-podminky" />} />
+        {/* link used in e-mails from the backend */}
+        <Route path="nova-karta" element={<KeepSearchRedirect to="/objednat-kartu" />} />
+
         <Route path="payment/success" element={<PaymentSuccessPage />} />
         <Route path="payment/cancel" element={<PaymentCanceledPage />} />
-        <Route path="obchodni-podminky" element={<BussinessConditions />} />
 
         <Route element={<AuthRedirectHandler />}>
           <Route path="login" element={<EshopGate><LoginPage /></EshopGate>} />
@@ -65,9 +92,11 @@ function App() {
         <Route path="moje-karty" element={<EshopGate><AccountPage /></EshopGate>} />
         <Route path="profil" element={<EshopGate><ProfilePage /></EshopGate>} />
         <Route path="admin" element={<AdminPage />} />
+
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
-    </AuthProvider>
-    </ToastProvider>
+      </Suspense>
+    </>
   );
 }
 

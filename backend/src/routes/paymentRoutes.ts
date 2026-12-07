@@ -1,9 +1,9 @@
 import express from "express";
 import { paymentSchema } from "@shared/index.js";
-import { payment, getOrderBySession } from "../controllers/paymentController.js";
+import { payment, getOrderBySession, previewPromo } from "../controllers/paymentController.js";
 import { validateRequest } from "../middleware/validateRequest.js";
 import { authMiddleware } from "../middleware/authMiddleware.js";
-import { orderLimiter } from "../utils/authLimiter.js";
+import { codeGuessLimiter, orderLimiter } from "../utils/authLimiter.js";
 
 const router = express.Router();
 
@@ -14,6 +14,8 @@ router.post(
   validateRequest(paymentSchema),
   payment,
 );
+
+router.post("/promo", codeGuessLimiter, authMiddleware, previewPromo);
 
 router.get("/order-by-session/:sessionId", authMiddleware, getOrderBySession);
 

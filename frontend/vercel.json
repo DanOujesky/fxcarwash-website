@@ -1,5 +1,39 @@
 {
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    { "source": "/index.html", "destination": "/", "statusCode": 301 },
+    { "source": "/horni-briza.html", "destination": "/horni-briza", "statusCode": 301 },
+    { "source": "/pripravujeme.html", "destination": "/pripravujeme", "statusCode": 301 },
+    { "source": "/obchodni-podminky.html", "destination": "/obchodni-podminky", "statusCode": 301 },
+    { "source": "/o-nas", "destination": "/horni-briza#o-nas", "statusCode": 301 },
+    { "source": "/nabidka", "destination": "/horni-briza#nabidka", "statusCode": 301 },
+    { "source": "/programy-na-myti", "destination": "/horni-briza#programy", "statusCode": 301 },
+    { "source": "/firmy", "destination": "/horni-briza#firmy", "statusCode": 301 },
+    { "source": "/novinky", "destination": "/horni-briza#novinky", "statusCode": 301 },
+    { "source": "/kontakt", "destination": "/horni-briza#kontakt", "statusCode": 301 },
+    { "source": "/nova-karta", "destination": "/objednat-kartu", "statusCode": 302 }
+  ],
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
+  "headers": [
+    {
+      "source": "/assets/fonts/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" },
+        { "key": "Access-Control-Allow-Origin", "value": "*" }
+      ]
+    },
+    {
+      "source": "/assets/images/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "Permissions-Policy", "value": "geolocation=(), microphone=(), camera=(), interest-cohort=()" }
+      ]
+    }
   ]
 }

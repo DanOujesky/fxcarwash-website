@@ -14,6 +14,8 @@ import nayaxRoutes from "./routes/nayaxRoutes.js";
 import waitlistRoutes from "./routes/waitlistRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import contactRoutes from "./routes/contactRoutes.js";
+import { getActiveAnnouncement } from "./controllers/admin/miscController.js";
+import { closeInvoiceBrowser } from "./services/invoiceService.js";
 import { connectDB, disconnectDB } from "./config/db.js";
 
 const app = express();
@@ -61,6 +63,7 @@ app.use("/nayax", nayaxRoutes);
 app.use("/waitlist", waitlistRoutes);
 app.use("/admin", adminRoutes);
 app.use("/contact", contactRoutes);
+app.get("/announcements/active", getActiveAnnouncement);
 
 const PORT = process.env.PORT || 5001;
 
@@ -82,6 +85,7 @@ async function startServer() {
     process.on("SIGTERM", async () => {
       logger.info("SIGTERM přijat, ukončuji server...");
       server.close(async () => {
+        await closeInvoiceBrowser();
         await disconnectDB();
         process.exit(0);
       });

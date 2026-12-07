@@ -1,14 +1,11 @@
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useLocation, useNavigate, Link } from "react-router-dom";
-
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { forgetPasswordSchema, type ForgetPasswordInput } from "@shared/index";
-
-import Inputlabel from "../components/InputLabel";
+import PageShell from "../components/layout/PageShell";
+import { Field } from "../components/forms/Field";
 import ErrorMessage from "../components/ErrorMessage";
-import Header from "../components/Header";
-import Footer from "../components/Footer";
 
 function ForgetPasswordPage() {
   const [serverError, setServerError] = useState<string | null>(null);
@@ -22,43 +19,30 @@ function ForgetPasswordPage() {
     formState: { errors, isSubmitting },
   } = useForm<ForgetPasswordInput>({
     resolver: zodResolver(forgetPasswordSchema),
-    defaultValues: {
-      email: "",
-    },
+    defaultValues: { email: "" },
   });
 
   useEffect(() => {
     if (location.state?.email) {
       setValue("email", location.state.email);
-      navigate(location.pathname, { replace: true, state: {} });
+      navigate(location.pathname + location.search, { replace: true, state: {} });
     }
   }, [location, navigate, setValue]);
 
   const onSubmit = async (data: ForgetPasswordInput) => {
     setServerError(null);
-
     try {
-      const res = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/email-verification`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(data),
-        },
-      );
-
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/auth/email-verification`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
       const result = await res.json();
-
       if (!res.ok) {
         setServerError(result.error || "Něco se nepovedlo");
         return;
       }
-
-      navigate("/resetPassword", {
-        state: { email: data.email },
-      });
+      navigate(`/resetPassword${location.search}`, { state: { email: data.email } });
     } catch (err) {
       console.error(err);
       setServerError("Chyba serveru. Zkuste to prosím později.");
@@ -66,52 +50,29 @@ function ForgetPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen pt-[121px] sm:pt-[185px] body-bg-color text-white">
-      <Header homePage={false} logo={false} withoutPadding />
-
-      <div className="max-w-[520px] mx-auto px-4 sm:px-6 pt-16 pb-20">
-        <form
-          onSubmit={handleSubmit(onSubmit)}
-          className="flex flex-col gap-6 w-full header-color border border-white/10 rounded-xl p-8 shadow-lg"
-        >
-          <h2 className="text-lg font-semibold text-center">Obnovení hesla</h2>
-
-          <div className="flex flex-col">
-            <Inputlabel white text="E-mail" />
-            <input
-              {...register("email")}
-              type="email"
-              className={`input-field input-white-field ${
-                errors.email ? "border-red-500" : "border-transparent"
-              }`}
-            />
-          </div>
-
-          <ErrorMessage
-            message={errors.email?.message || serverError || undefined}
-          />
-
-          <div className="flex flex-col gap-4 pt-6">
-            <button
-              disabled={isSubmitting}
-              type="submit"
-              className="flex-1 bg-green-500 hover:bg-green-600 text-white py-3 rounded-lg transition disabled:bg-gray-500"
-            >
-              {isSubmitting ? "Odesílám..." : "Obnovit heslo"}
+    <PageShell
+      title="Zapomenuté heslo"
+      kicker="Obnova hesla · krok 1 ze 3"
+      heading="Zapomenuté heslo"
+      lead="Zadejte e-mail, se kterým jste se registrovali. Pošleme Vám šestimístný kód pro nastavení nového hesla."
+      back={{ to: `/login${location.search}`, label: "Zpět na přihlášení" }}
+      width="narrow"
+    >
+      <div className="panel-box reveal">
+        <form onSubmit={handleSubmit(onSubmit)} noValidate>
+          <Field label="E-mail" type="email" autoComplete="email" inputMode="email" error={errors.email?.message} {...register("email")} />
+          <ErrorMessage block message={serverError ?? undefined} />
+          <div className="actions actions--stack">
+            <button type="submit" className="btn btn-white" disabled={isSubmitting}>
+              {isSubmitting ? "Odesílám…" : "Poslat kód"} <span aria-hidden="true">→</span>
             </button>
-
-            <Link
-              to="/login"
-              className="flex-1 border border-white/20 text-white py-3 rounded-lg text-center hover:bg-white/5 transition"
-            >
+            <Link to={`/login${location.search}`} className="btn btn-ghost">
               Zpět na přihlášení
             </Link>
           </div>
         </form>
       </div>
-
-      <Footer />
-    </div>
+    </PageShell>
   );
 }
 

@@ -1,35 +1,45 @@
+import type { ReactNode } from "react";
 import { formatCurrency } from "../utils/formater";
 
 type Props = {
   totalPrice: number;
+  title?: string;
+  /** Řádky navíc nad celkovou cenou (např. sleva z kódu). */
+  extraRows?: { label: string; value: string }[];
+  /** Extra blocks (addresses, consent, buttons) rendered under the totals. */
+  children?: ReactNode;
 };
 
-function OrderSummary({ totalPrice }: Props) {
+function OrderSummary({ totalPrice, title = "Souhrn objednávky", extraRows = [], children }: Props) {
   return (
-    <div className="w-full lg:w-[420px] header-color border border-white/10 rounded-xl p-6 shadow-xl">
-      <h2 className="text-xl font-semibold text-white mb-6">
-        Souhrn objednávky
-      </h2>
-
-      <div className="flex justify-between text-gray-300 mb-2">
-        <span>Cena bez DPH</span>
-        <span>{formatCurrency(totalPrice * 0.79)}</span>
-      </div>
-      <div className="flex justify-between text-gray-300 mb-2">
-        <span>DPH 21 %</span>
-        <span>{formatCurrency(totalPrice * 0.21)}</span>
-      </div>
-
-      <div className="flex justify-between text-gray-300 mb-4">
-        <span>Doprava</span>
-        <span>Zdarma</span>
-      </div>
-
-      <div className="border-t border-white/10 pt-4 flex justify-between text-lg font-semibold text-white">
+    <aside className="summary" aria-label={title}>
+      <h2 className="summary-title">{title}</h2>
+      <dl className="summary-rows">
+        {extraRows.map((r) => (
+          <div key={r.label} className="summary-row--accent">
+            <dt>{r.label}</dt>
+            <dd>{r.value}</dd>
+          </div>
+        ))}
+        <div>
+          <dt>Cena bez DPH</dt>
+          <dd>{formatCurrency(totalPrice * 0.79)}</dd>
+        </div>
+        <div>
+          <dt>DPH 21 %</dt>
+          <dd>{formatCurrency(totalPrice * 0.21)}</dd>
+        </div>
+        <div>
+          <dt>Doprava</dt>
+          <dd>Zdarma</dd>
+        </div>
+      </dl>
+      <div className="summary-total">
         <span>Celkem</span>
-        <span>{formatCurrency(totalPrice)}</span>
+        <strong>{formatCurrency(totalPrice)}</strong>
       </div>
-    </div>
+      {children}
+    </aside>
   );
 }
 

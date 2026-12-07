@@ -1,109 +1,65 @@
 import { Response, Request } from "express";
 import { prisma } from "../config/db.js";
-import { fetchNayax } from "../services/nayaxService.js";
+import { getCardBalance, setCardStatusInNayax } from "../services/nayaxService.js";
 import { logger } from "../utils/logger.js";
 
+/**
+ * Načte aktuální zůstatky karet z Nayaxu. Karty dohledáváme podle jejich
+ * identifikátoru (ne podle e-mailu) – funguje i po změně e-mailu v profilu.
+ */
 export const refreshCards = async (req: Request, res: Response) => {
-  const user = req.user;
-  if (!user) {
-    return res.status(404).json({ error: "User not found" });
-  }
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ error: "Nejste přihlášeni." });
 
-  try {
-    const cards = await fetchNayax(
-      `/operational/v1/cards?CardEmail=${encodeURIComponent(user.email ?? "")}`,
-      { method: "GET" },
-    );
+  const cards = await prisma.card.findMany({ where: { userId }, orderBy: { assignedAt: "asc" } });
 
-    if (Array.isArray(cards) && cards.length > 0) {
-      for (const card of cards) {
-        const identifier = card.CardDetails?.CardUniqueIdentifier;
-        const credit = card.CardCreditAttributes?.Credit;
-        if (!identifier || credit == null) continue;
-
-        await prisma.card.updateMany({
-          where: { identifier, userId: user.id },
-          data: { credit: Math.round(credit) },
-        });
+  await Promise.all(
+    cards.map(async (card) => {
+      if (!card.identifier) return;
+      try {
+        const balance = await getCardBalance(card.identifier);
+        if (balance !== null && balance !== card.credit) {
+          await prisma.card.update({ where: { id: card.id }, data: { credit: balance } });
+          card.credit = balance;
+        }
+      } catch (error: any) {
+        logger.warn({ userId, card: card.number, error: error?.message }, "Nayax: zůstatek karty se nepodařilo načíst");
       }
+    }),
+  );
 
-      logger.info(
-        { userId: user.id, count: cards.length },
-        "Karty synchronizovány z Nayax",
-      );
-    }
-  } catch (error: any) {
-    logger.warn(
-      { userId: user.id, error: error.message },
-      "Nayax sync selhal — vracím karty z DB",
-    );
-  }
-
-  const dbCards = await prisma.card.findMany({
-    where: { userId: user.id },
-  });
-
-  return res.json({ cards: dbCards });
+  return res.json({ cards });
 };
 
 export const toggleCardStatus = async (req: Request, res: Response) => {
   try {
     const cardNumber = String(req.params.cardNumber);
-    const user = req.user;
+    const userId = req.user?.id;
 
     if (!/^\d{1,20}$/.test(cardNumber)) {
-      return res.status(400).json({ error: "Neplatný formát čísla karty" });
+      return res.status(400).json({ error: "Neplatné číslo karty." });
     }
 
-    const card = await prisma.card.findUnique({
+    const card = await prisma.card.findUnique({ where: { number: cardNumber } });
+    if (!card || !userId || card.userId !== userId) {
+      return res.status(404).json({ error: "Karta nenalezena." });
+    }
+    if (card.status !== "ASSIGNED" && card.status !== "BLOCKED") {
+      return res.status(400).json({ error: "Stav této karty nelze změnit. Kontaktujte nás prosím." });
+    }
+
+    const activate = card.status === "BLOCKED";
+    await setCardStatusInNayax(card.identifier, activate);
+
+    const updated = await prisma.card.update({
       where: { number: cardNumber },
+      data: { status: activate ? "ASSIGNED" : "BLOCKED" },
     });
+    logger.info({ cardNumber, newStatus: updated.status }, "Stav karty změněn zákazníkem");
 
-    if (!card || !user) {
-      return res.status(404).json({ error: "User or Card not found" });
-    }
-
-    if (card.userId !== user.id) {
-      return res.status(403).json({ error: "Unauthorized" });
-    }
-
-    const newStatusCode = card.status === "ASSIGNED" ? 2 : 1;
-    logger.info(
-      { cardNumber, currentStatus: card.status, newStatusCode },
-      "Změna stavu karty v Nayax",
-    );
-
-    const nayaxResponse = await fetchNayax(
-      `/operational/v1/cards/${card.identifier}/status/${newStatusCode}`,
-      { method: "POST" },
-    );
-
-    if (!nayaxResponse || nayaxResponse.Ok !== true) {
-      throw new Error(
-        `Nayax API failed: ${nayaxResponse?.Message || "Unknown error"}`,
-      );
-    }
-
-    const updatedCard = await prisma.card.update({
-      where: { number: cardNumber },
-      data: {
-        status: card.status === "ASSIGNED" ? "BLOCKED" : "ASSIGNED",
-      },
-    });
-
-    logger.info(
-      { cardNumber, newStatus: updatedCard.status },
-      "Stav karty úspěšně změněn",
-    );
-
-    res.json({
-      message: `Card status updated to ${updatedCard.status}`,
-      newStatus: updatedCard.status,
-    });
+    res.json({ message: activate ? "Karta byla odblokována." : "Karta byla zablokována.", newStatus: updated.status });
   } catch (error: any) {
-    logger.error({ error: error.message }, "Chyba při změně stavu karty");
-    res
-      .status(500)
-      .json({ error: "Nepodařilo se změnit stav karty. Zkuste to prosím znovu." });
+    logger.error({ error: error?.message }, "Chyba při změně stavu karty");
+    res.status(500).json({ error: "Stav karty se nepodařilo změnit. Zkuste to prosím znovu." });
   }
 };

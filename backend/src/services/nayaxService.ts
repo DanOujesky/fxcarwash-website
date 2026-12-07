@@ -436,3 +436,78 @@ export const addCreditToCard = async (
 
   return Math.round(balance);
 };
+
+/** Vrátí rezervovanou kartu zpět do skladu (když se ji nepodařilo založit v Nayaxu). */
+export const releaseCardToPool = async (cardDbId: string) => {
+  try {
+    await prisma.card.update({
+      where: { id: cardDbId },
+      data: { userId: null, status: "IN_STOCK", assignedAt: null },
+    });
+  } catch (err: any) {
+    logger.error({ cardDbId, error: err?.message }, "Nepodařilo se vrátit kartu do skladu");
+  }
+};
+
+const firstCard = (resp: any) => (Array.isArray(resp) ? resp[0] : resp);
+
+/** Aktuální zůstatek karty v Nayaxu (podle jedinečného identifikátoru karty). */
+export const getCardBalance = async (identifier: string): Promise<number | null> => {
+  const card = firstCard(await getCardByIdentifier(identifier));
+  const credit = card?.CardCreditAttributes?.Credit;
+  return credit == null ? null : Math.round(credit);
+};
+
+/**
+ * Úprava zůstatku o +/- částku. Kladné částky přes /credit/add (atomicky v Nayaxu),
+ * záporné nastavením nového zůstatku (aktuální − částka).
+ */
+export const adjustCardCredit = async (card: { identifier: string; cardId: string | null }, delta: number): Promise<number> => {
+  if (delta > 0) return addCreditToCard(card.identifier, delta);
+
+  const existing = firstCard(await getCardByIdentifier(card.identifier));
+  if (!existing) throw new Error("Karta v Nayaxu nenalezena");
+  const current = Math.round(existing.CardCreditAttributes?.Credit ?? 0);
+  const next = current + delta;
+  if (next < 0) throw new Error(`Na kartě je jen ${current} Kč, nelze odečíst ${-delta} Kč`);
+  const cardId = card.cardId ?? existing.CardDetails?.CardID;
+  if (!cardId) throw new Error("Chybí Nayax CardID");
+
+  await fetchNayax(`/operational/v2/cards/${cardId}`, {
+    method: "PUT",
+    body: JSON.stringify({
+      ...existing,
+      CardCreditAttributes: { ...existing.CardCreditAttributes, Credit: next },
+    }),
+  });
+  return next;
+};
+
+/** Aktualizace držitele karty (jméno, e-mail, telefon) po změně profilu – kredit se nemění. */
+export const updateCardHolderInNayax = async (
+  card: { identifier: string; cardId: string | null },
+  holder: { firstName: string; lastName: string; email: string; phone?: string | null },
+) => {
+  const existing = firstCard(await getCardByIdentifier(card.identifier));
+  if (!existing) return;
+  const cardId = card.cardId ?? existing.CardDetails?.CardID;
+  if (!cardId) return;
+  await fetchNayax(`/operational/v2/cards/${cardId}`, {
+    method: "PUT",
+    body: JSON.stringify({
+      ...existing,
+      CardHolderDetails: {
+        ...existing.CardHolderDetails,
+        CardHolderName: `${holder.firstName} ${holder.lastName}`,
+        Email: holder.email,
+        MobileNumber: holder.phone ? holder.phone.replace(/\s+/g, "") : existing.CardHolderDetails?.MobileNumber ?? null,
+      },
+    }),
+  });
+};
+
+/** Změna stavu karty v Nayaxu: 1 = aktivní, 2 = blokovaná. */
+export const setCardStatusInNayax = async (identifier: string, active: boolean) => {
+  const resp = await fetchNayax(`/operational/v1/cards/${identifier}/status/${active ? 1 : 2}`, { method: "POST" });
+  if (!resp || resp.Ok !== true) throw new Error(`Nayax odmítl změnu stavu: ${resp?.Message ?? "neznámá chyba"}`);
+};

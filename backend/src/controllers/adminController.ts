@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { prisma } from "../config/db.js";
 import { logger } from "../utils/logger.js";
+import { logAudit } from "../utils/audit.js";
 import multer from "multer";
 import {
   processImageToWebp,
@@ -44,180 +45,6 @@ function sanitizeImageList(input: unknown): string[] {
   if (!Array.isArray(input)) return [];
   return input.filter((s): s is string => typeof s === "string" && s.length > 0 && s.length < 512);
 }
-
-export const getAdminStats = async (req: Request, res: Response) => {
-  try {
-    const cardGroups = await prisma.card.groupBy({
-      by: ["status"],
-      _count: true,
-    });
-
-    const cardStats = {
-      inStock: 0,
-      assigned: 0,
-      blocked: 0,
-      lost: 0,
-      total: 0,
-    };
-
-    for (const group of cardGroups) {
-      const count = group._count;
-      cardStats.total += count;
-      if (group.status === "IN_STOCK") cardStats.inStock = count;
-      else if (group.status === "ASSIGNED") cardStats.assigned = count;
-      else if (group.status === "BLOCKED") cardStats.blocked = count;
-      else if (group.status === "LOST") cardStats.lost = count;
-    }
-
-    const orderGroups = await prisma.order.groupBy({
-      by: ["status"],
-      _count: true,
-      _sum: { totalPrice: true },
-    });
-
-    const orderStats = {
-      total: 0,
-      paid: 0,
-      cancelled: 0,
-      refunded: 0,
-      shipped: 0,
-      totalRevenue: 0,
-    };
-
-    for (const group of orderGroups) {
-      // Nezahrnovat PENDING objednávky (nezaplacené) do statistik
-      if (group.status === "PENDING") continue;
-      const count = group._count;
-      orderStats.total += count;
-      if (group.status === "PAID") {
-        orderStats.paid = count;
-        orderStats.totalRevenue = group._sum.totalPrice ?? 0;
-      } else if (group.status === "CANCELLED") orderStats.cancelled = count;
-      else if (group.status === "REFUNDED") orderStats.refunded = count;
-      else if (group.status === "SHIPPED") orderStats.shipped = count;
-    }
-
-    const usersTotal = await prisma.user.count();
-    const newLast30Days = await prisma.user.count({
-      where: {
-        createdAt: {
-          gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-        },
-      },
-    });
-
-    const topProductsRaw = await prisma.orderItem.groupBy({
-      by: ["name"],
-      where: { order: { status: { not: "PENDING" } } },
-      _count: true,
-      _sum: { price: true },
-      orderBy: { _count: { name: "desc" } },
-      take: 5,
-    });
-
-    const topProducts = topProductsRaw.map((p) => ({
-      name: p.name,
-      count: p._count,
-      revenue: p._sum.price ?? 0,
-    }));
-
-    const recentOrdersRaw = await prisma.order.findMany({
-      where: { status: { not: "PENDING" } },
-      take: 10,
-      orderBy: { createdAt: "desc" },
-      include: { user: { select: { email: true } } },
-    });
-
-    const recentOrders = recentOrdersRaw.map((o) => ({
-      orderFullNumber: o.orderFullNumber,
-      totalPrice: o.totalPrice,
-      status: o.status,
-      createdAt: o.createdAt,
-      userEmail: o.user.email,
-    }));
-
-    const creditAggregate = await prisma.creditLog.aggregate({
-      _sum: { amount: true },
-      _count: true,
-    });
-
-    const totalCreditIssued = creditAggregate._sum.amount ?? 0;
-    const creditCount = creditAggregate._count;
-    const avgCreditPerOrder = creditCount > 0 ? Math.round(totalCreditIssued / creditCount) : 0;
-
-    return res.json({
-      cards: cardStats,
-      orders: orderStats,
-      users: {
-        total: usersTotal,
-        newLast30Days,
-      },
-      topProducts,
-      recentOrders,
-      creditStats: {
-        totalCreditIssued,
-        avgCreditPerOrder,
-      },
-    });
-  } catch (error) {
-    logger.error({ error }, "getAdminStats error");
-    return res.status(500).json({ error: "Chyba serveru" });
-  }
-};
-
-export const importCards = async (req: Request, res: Response) => {
-  try {
-    const { csv } = req.body as { csv: string };
-
-    if (!csv || typeof csv !== "string") {
-      return res.status(400).json({ error: "Chybí CSV data" });
-    }
-
-    const lines = csv
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-
-    let imported = 0;
-    let skipped = 0;
-
-    for (const line of lines) {
-      if (line.toLowerCase().startsWith("number")) {
-        continue;
-      }
-
-      const parts = line.split(",");
-      if (parts.length < 2) {
-        skipped++;
-        continue;
-      }
-
-      const number = parts[0].trim();
-      const identifier = parts[1].trim();
-
-      if (!number || !identifier) {
-        skipped++;
-        continue;
-      }
-
-      try {
-        await prisma.card.upsert({
-          where: { number },
-          create: { number, identifier, status: "IN_STOCK" },
-          update: {},
-        });
-        imported++;
-      } catch {
-        skipped++;
-      }
-    }
-
-    return res.json({ imported, skipped });
-  } catch (error) {
-    logger.error({ error }, "importCards error");
-    return res.status(500).json({ error: "Chyba serveru" });
-  }
-};
 
 const LEGACY_NEWS = [
   {
@@ -299,11 +126,19 @@ export const seedLegacyNews = async (req: Request, res: Response) => {
   }
 };
 
+
+function parsePublishing(body: any) {
+  const isDraft = body?.isDraft === true;
+  const publishAt = body?.publishAt ? new Date(body.publishAt) : null;
+  if (publishAt && isNaN(+publishAt)) throw new Error("Neplatné datum zveřejnění");
+  return { isDraft, publishAt };
+}
+
 export const getNews = async (req: Request, res: Response) => {
   try {
     const news = await prisma.news.findMany({
       orderBy: { createdAt: "desc" },
-      select: { id: true, title: true, text: true, images: true, createdAt: true },
+      select: { id: true, title: true, text: true, images: true, createdAt: true, isDraft: true, publishAt: true },
     });
     const mapped = news.map((n) => ({
       id: n.id,
@@ -311,6 +146,8 @@ export const getNews = async (req: Request, res: Response) => {
       text: n.text,
       image: n.images,
       createdAt: n.createdAt,
+      isDraft: n.isDraft,
+      publishAt: n.publishAt,
     }));
     return res.json(mapped);
   } catch (error) {
@@ -331,17 +168,22 @@ export const createNews = async (req: Request, res: Response) => {
     if (!creatorId) return res.status(401).json({ error: "Unauthorized" });
 
     const cleanImages = sanitizeImageList(images);
+    const publishing = parsePublishing(req.body);
     const news = await prisma.news.create({
       data: {
         title: titleStr,
         text: textStr,
         images: cleanImages,
         creatorId,
+        ...publishing,
+        ...(publishing.publishAt ? { createdAt: publishing.publishAt } : {}),
       },
     });
+    await logAudit(req, "news.create", "news", news.id, { title: titleStr, ...publishing });
     return res.json({ success: true, id: news.id });
   } catch (error) {
     logger.error({ error }, "createNews error");
+    if ((error as Error)?.message?.startsWith("Neplatné")) return res.status(400).json({ error: (error as Error).message });
     return res.status(500).json({ error: "Chyba serveru" });
   }
 };
@@ -365,14 +207,18 @@ export const updateNews = async (req: Request, res: Response) => {
     const nextImages = sanitizeImageList(images);
     const removed = diffRemovedImages(existing.images, nextImages);
 
+    const publishing = parsePublishing(req.body);
     await prisma.news.update({
       where: { id: String(id) },
       data: {
         title: titleStr,
         text: textStr,
         images: nextImages,
+        ...publishing,
+        ...(publishing.publishAt ? { createdAt: publishing.publishAt } : {}),
       },
     });
+    await logAudit(req, "news.update", "news", String(id), { title: titleStr, ...publishing });
 
     if (removed.length > 0) {
       deleteUploadedImages(removed).catch((err) =>
@@ -398,6 +244,7 @@ export const deleteNews = async (req: Request, res: Response) => {
 
     const images = existing.images;
     await prisma.news.delete({ where: { id: String(id) } });
+    await logAudit(req, "news.delete", "news", String(id));
 
     if (images.length > 0) {
       deleteUploadedImages(images).catch((err) =>
@@ -412,42 +259,3 @@ export const deleteNews = async (req: Request, res: Response) => {
   }
 };
 
-export const reclaimCard = async (req: Request, res: Response) => {
-  try {
-    const { cardNumber } = req.body as { cardNumber: string };
-
-    if (!cardNumber) {
-      return res.status(400).json({ error: "Chybí číslo karty" });
-    }
-
-    const card = await prisma.card.findUnique({
-      where: { number: cardNumber },
-    });
-
-    if (!card) {
-      return res.status(404).json({ error: "Karta nenalezena" });
-    }
-
-    if (!card.userId) {
-      return res.status(400).json({ error: "Karta není přiřazena žádnému uživateli" });
-    }
-
-    const updatedCard = await prisma.card.update({
-      where: { number: cardNumber },
-      data: {
-        status: "IN_STOCK",
-        userId: null,
-        assignedAt: null,
-        credit: 0,
-        email: null,
-        name: null,
-        cardId: null,
-      },
-    });
-
-    return res.json({ success: true, card: updatedCard });
-  } catch (error) {
-    logger.error({ error }, "reclaimCard error");
-    return res.status(500).json({ error: "Chyba serveru" });
-  }
-};
