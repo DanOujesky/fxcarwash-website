@@ -36,6 +36,10 @@ model User {
   companyAddress      String?
   companyZipCode      String?
   companyCity         String?
+  tokenVersion        Int       @default(0)
+  resetAttempts       Int       @default(0)
+  marketingConsent    Boolean   @default(false)
+  deletedAt           DateTime?
 
   cards  Card[]
   orders Order[]
@@ -48,6 +52,26 @@ enum OrderStatus {
   CANCELLED
   REFUNDED
   SHIPPED
+}
+
+enum ShippingStatus {
+  NOT_REQUIRED
+  PENDING
+  SHIPPED
+  READY_FOR_PICKUP
+  DELIVERED
+}
+
+enum FulfillmentStatus {
+  PENDING
+  DONE
+  FAILED
+}
+
+enum CreditLogType {
+  ORDER
+  MANUAL
+  TRANSFER
 }
 
 model Order {
@@ -74,15 +98,38 @@ model Order {
 
   status   OrderStatus @default(PENDING)
   stripeId String?     @unique
+  stripePaymentIntent String?
+
+  customerFirstName String?
+  customerLastName  String?
+  customerEmail     String?
+
+  shippingStatus ShippingStatus @default(NOT_REQUIRED)
+  trackingNumber String?
+  shippedAt      DateTime?
+  readyAt        DateTime?
+  deliveredAt    DateTime?
+  adminNote      String?
+
+  invoicePdf      Bytes?
+  invoiceIssuedAt DateTime?
+  refundedAmount  Int       @default(0)
+
+  promoCodeId   String?
+  promoCodeText String?
+  promoDiscount Int     @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user  User        @relation(fields: [userId], references: [id], onDelete: Restrict)
-  items OrderItem[]
+  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items       OrderItem[]
+  creditNotes CreditNote[]
+  promoCode   PromoCode?   @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([stripeId])
+  @@index([promoCodeId])
 }
 
 model Product {
@@ -105,6 +152,16 @@ model OrderItem {
   cardNumber String?
   delivery   Boolean @default(false)
   shipping   String?
+
+  fulfillment        FulfillmentStatus @default(PENDING)
+  fulfilledQuantity  Int               @default(0)
+  fulfillmentError   String?
+  fulfillmentAttempts Int              @default(0)
+  assignedCards      String[]          @default([])
+
+  giftTo      String?
+  giftFrom    String?
+  giftMessage String?
 
   order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
@@ -133,6 +190,12 @@ model Card {
   createdAt  DateTime   @default(now())
   assignedAt DateTime?
 
+  giftTo      String?
+  giftFrom    String?
+  giftMessage String?
+  claimCode   String?
+  giftOrderId String?
+
   user       User?       @relation(fields: [userId], references: [id], onDelete: Restrict)
   creditLogs CreditLog[]
 
@@ -144,9 +207,12 @@ model CreditLog {
   cardId       String
   card         Card     @relation(fields: [cardId], references: [id])
   userId       String
-  orderId      String
+  orderId      String?
   amount       Int
   balanceAfter Int
+  type         CreditLogType @default(ORDER)
+  reason       String?
+  actorId      String?
   createdAt    DateTime @default(now())
 
   @@index([cardId])
@@ -159,7 +225,10 @@ model News {
   text      String
   images    String[] @default([])
   creatorId String
+  isDraft   Boolean  @default(false)
+  publishAt DateTime?
   createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 
   creator User @relation("NewsCreator", fields: [creatorId], references: [id], onDelete: Cascade)
 }
@@ -185,7 +254,81 @@ model CardWaitlist {
   @@index([email])
 }
 
+model CreditNote {
+  id          String   @id @default(uuid())
+  number      String   @unique
+  numberCount Int
+  orderId     String
+  amount      Int
+  reason      String
+  stripeRefundId String?
+  pdf         Bytes?
+  actorId     String?
+  createdAt   DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  actorEmail String?
+  action     String
+  entityType String?
+  entityId   String?
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+}
+
+model Announcement {
+  id        String    @id @default(uuid())
+  text      String
+  linkUrl   String?
+  linkLabel String?
+  variant   String    @default("info")
+  isActive  Boolean   @default(true)
+  startsAt  DateTime?
+  endsAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
 enum Role {
   USER
   ADMIN
+}
+
+enum PromoType {
+  DISCOUNT_PERCENT
+  BONUS_PERCENT
+}
+
+enum PromoScope {
+  ALL
+  NEW_CARD
+  TOPUP
+}
+
+model PromoCode {
+  id         String     @id @default(uuid())
+  code       String     @unique
+  type       PromoType
+  value      Int
+  appliesTo  PromoScope @default(ALL)
+  minTotal   Int?
+  maxUses    Int?
+  onePerUser Boolean    @default(true)
+  validFrom  DateTime?
+  validTo    DateTime?
+  isActive   Boolean    @default(true)
+  note       String?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  orders Order[]
 }

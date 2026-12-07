@@ -57,7 +57,7 @@ export const orderFormSchema = z
       })
       .int("Množství musí být celé číslo")
       .min(1, "Minimální množství je 1")
-      .max(100, "Maximální množství je 100"),
+      .max(20, "Najednou lze objednat nejvýše 20 karet"),
 
     address: z.string().optional(),
     city: z.string().optional(),
@@ -125,7 +125,7 @@ export const newCardSchema = z.object({
     })
     .int("Množství musí být celé číslo")
     .min(1, "Minimální množství je 1 kus")
-    .max(100, "Maximální množství je 100 kusů"),
+    .max(20, "Najednou lze objednat nejvýše 20 karet"),
 
   credit: z
     .number({
@@ -133,6 +133,13 @@ export const newCardSchema = z.object({
     })
     .min(500, "Minimální výše kreditu je 500 Kč")
     .max(10000, "Maximální výše kreditu je 10 000 Kč"),
+  isGift: z.boolean().optional(),
+  giftTo: z.string().trim().max(60, "Jméno je příliš dlouhé").optional(),
+  giftFrom: z.string().trim().max(60, "Jméno je příliš dlouhé").optional(),
+  giftMessage: z.string().trim().max(240, "Věnování může mít nejvýše 240 znaků").optional(),
+}).refine((d) => !d.isGift || (d.giftTo && d.giftTo.length >= 2), {
+  message: "Napište, komu kartu darujete",
+  path: ["giftTo"],
 });
 
 export const deliverySchema = z
@@ -230,6 +237,13 @@ export const orderItemSchema = z.object({
   quantity: z.number().int().positive(),
   price: z.number().positive(),
   shipping: z.string().optional(),
+  gift: z
+    .object({
+      to: z.string().trim().min(2, "Napište, komu kartu darujete").max(60),
+      from: z.string().trim().max(60).optional(),
+      message: z.string().trim().max(240).optional(),
+    })
+    .optional(),
 });
 
 export const orderSchema = z.object({
@@ -250,6 +264,8 @@ export const orderSchema = z.object({
   companyAddress: addressValidation.optional().or(z.literal("")),
   companyZipCode: zipCodeValidation.optional().or(z.literal("")),
   companyCity: cityValidation.optional().or(z.literal("")),
+
+  promoCode: z.string().trim().max(40).optional().or(z.literal("")),
 });
 
 export const paymentSchema = z.object({
@@ -264,3 +280,28 @@ export type OrderFormInput = z.infer<typeof orderFormSchema>;
 export type AddCreditInput = z.infer<typeof addCreditSchema>;
 export type NewCardInput = z.infer<typeof newCardSchema>;
 export type DeliveryInput = z.infer<typeof deliverySchema>;
+
+export const promoCodeSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9_-]{3,30}$/, "Kód může obsahovat jen písmena bez diakritiky, číslice, - a _ (3–30 znaků)"),
+    type: z.enum(["DISCOUNT_PERCENT", "BONUS_PERCENT"]),
+    value: z.number().int().min(1, "Hodnota musí být aspoň 1 %").max(100, "Hodnota může být nejvýše 100 %"),
+    appliesTo: z.enum(["ALL", "NEW_CARD", "TOPUP"]).default("ALL"),
+    minTotal: z.number().int().min(0).nullable().optional(),
+    maxUses: z.number().int().min(1).nullable().optional(),
+    onePerUser: z.boolean().default(true),
+    validFrom: z.string().datetime().nullable().optional(),
+    validTo: z.string().datetime().nullable().optional(),
+    isActive: z.boolean().default(true),
+    note: z.string().trim().max(200).nullable().optional(),
+  })
+  .refine((d) => d.type !== "DISCOUNT_PERCENT" || d.value <= 50, {
+    message: "Sleva z ceny může být nejvýše 50 %",
+    path: ["value"],
+  });
+
+export type PromoCodeInput = z.infer<typeof promoCodeSchema>;

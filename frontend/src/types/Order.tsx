@@ -14,6 +14,7 @@ export interface Order {
   companyAddress?: string;
   companyZipCode?: string;
   companyCity?: string;
+  promoCode?: string;
 }
 
 export interface OrderItem {
@@ -26,4 +27,6 @@ export interface OrderItem {
   shipping?: string;
   cardNumber?: string;
   delivery: boolean;
+  /** Dárková karta – jméno obdarovaného, dárce a věnování na poukaz. */
+  gift?: { to: string; from?: string; message?: string };
 }

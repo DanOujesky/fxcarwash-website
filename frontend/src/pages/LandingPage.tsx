@@ -8,11 +8,12 @@ import Marquee from "../components/landing/Marquee";
 import CountUp from "../components/landing/CountUp";
 import NewsTimeline from "../components/landing/NewsTimeline";
 import ContactForm from "../components/landing/ContactForm";
+import MapEmbed from "../components/landing/MapEmbed";
 import { SOCIALS } from "../components/Icons";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { useAuth } from "../hooks/useAuth";
 import { isEshopAvailable } from "../utils/eshop";
-import { EMAIL, EMAIL_HREF, MAPS_EMBED, MAPS_ROUTE, MAPS_SEARCH, PHONE, PHONE_HREF, SECTIONS } from "../constants/site";
+import { EMAIL, EMAIL_HREF, MAPS_ROUTE, MAPS_SEARCH, PHONE, PHONE_HREF, SECTIONS } from "../constants/site";
 
 const SERVICES = [
   {
@@ -586,14 +587,7 @@ function LandingPage() {
                 </p>
 
                 <div className="map-wrap reveal">
-                  <iframe
-                    className="map-embed"
-                    src={MAPS_EMBED}
-                    title="Mapa — F.X. CarWash, Horní Bříza"
-                    loading="lazy"
-                    allowFullScreen
-                    referrerPolicy="no-referrer-when-downgrade"
-                  ></iframe>
+                  <MapEmbed />
                   <a className="map-link" href={MAPS_SEARCH} target="_blank" rel="noopener noreferrer">
                     <span className="map-link-label">Trasa v Mapách</span>
                     <span className="map-link-icon" aria-hidden="true">

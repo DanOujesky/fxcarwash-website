@@ -1,35 +1,42 @@
 import Stripe from "stripe";
 import { prisma } from "../config/db.js";
 import { Request, Response } from "express";
-import {
-  addCreditToCard,
-  assignCardFromPool,
-  createOrUpdateCardInNayax,
-} from "../services/nayaxService.js";
-import {
-  sendOrderEmailToUser,
-  sendOrderEmailToCompany,
-  sendCardPoolEmptyAlert,
-  sendLowStockAlert,
-} from "../mails/orderMail.js";
-import { LOW_STOCK_THRESHOLD } from "../constants/products.js";
 import { logger } from "../utils/logger.js";
+import { ensureInvoice, fulfillOrder, giftVoucherAttachment, isStockLow, loadOrder, FulfillmentFailure } from "../services/orderService.js";
+import { sendLowStockAlert, sendNewOrderNotification, sendOrderConfirmation } from "../mails/orderMails.js";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
+type PendingItem = {
+  productId: string | null;
+  name: string;
+  price: number;
+  credit: number | null;
+  quantity: number;
+  delivery: boolean;
+  cardNumber: string | null;
+  shipping: string | null;
+  giftTo?: string | null;
+  giftFrom?: string | null;
+  giftMessage?: string | null;
+};
+
 export const handleStripeWebhook = async (req: Request, res: Response) => {
-  const sig = req.headers["stripe-signature"]!;
+  const sig = req.headers["stripe-signature"];
   let event: Stripe.Event;
 
   try {
-    event = stripe.webhooks.constructEvent(
-      req.body,
-      sig,
-      process.env.STRIPE_WEBHOOK_SECRET!,
-    );
+    event = stripe.webhooks.constructEvent(req.body, sig as string, process.env.STRIPE_WEBHOOK_SECRET!);
   } catch (err: any) {
-    logger.warn({ err: err.message }, "Stripe webhook - neplatný podpis");
+    logger.warn({ err: err.message }, "Stripe webhook – neplatný podpis");
     return res.status(400).send(`Webhook Error: ${err.message}`);
+  }
+
+  // Nezaplacené (vypršelé) checkouty uklidíme
+  if (event.type === "checkout.session.expired") {
+    const session = event.data.object as Stripe.Checkout.Session;
+    await prisma.pendingCheckout.deleteMany({ where: { id: session.id } }).catch(() => undefined);
+    return res.json({ received: true });
   }
 
   if (event.type !== "checkout.session.completed") {
@@ -37,47 +44,51 @@ export const handleStripeWebhook = async (req: Request, res: Response) => {
   }
 
   const session = event.data.object as Stripe.Checkout.Session;
-  const metaUserId = session.metadata?.userId;
+  if (session.payment_status !== "paid") {
+    logger.warn({ sessionId: session.id, status: session.payment_status }, "Webhook: session dokončena, ale nezaplacena");
+    return res.json({ received: true });
+  }
 
+  const metaUserId = session.metadata?.userId;
   if (!metaUserId) {
-    logger.error(
-      { sessionId: session.id },
-      "Webhook: chybí userId v metadata",
-    );
+    logger.error({ sessionId: session.id }, "Webhook: chybí userId v metadata");
     return res.status(400).send("Missing metadata");
   }
 
+  let orderId: string;
+
   try {
-    // Idempotency: zkontrolovat jestli objednávka již existuje (duplikátní webhook)
-    const existingOrder = await prisma.order.findUnique({
-      where: { stripeId: session.id },
-    });
-    if (existingOrder) {
+    // Idempotence – Stripe může webhook poslat vícekrát
+    const existing = await prisma.order.findUnique({ where: { stripeId: session.id }, select: { id: true } });
+    if (existing) {
       logger.info({ sessionId: session.id }, "Webhook: objednávka již zpracována (duplikát)");
       return res.status(200).json({ message: "Already processed" });
     }
 
-    // Načíst dočasná data objednávky
-    const checkout = await (prisma as any).pendingCheckout.findUnique({
-      where: { id: session.id },
-    });
-
+    const checkout = await prisma.pendingCheckout.findUnique({ where: { id: session.id } });
     if (!checkout) {
       logger.error({ sessionId: session.id }, "Webhook: PendingCheckout nenalezena");
       return res.status(200).json({ message: "Checkout not found" });
     }
-
     if (checkout.userId !== metaUserId) {
-      logger.error(
-        { sessionId: session.id, metaUserId, checkoutUserId: checkout.userId },
-        "Webhook: userId v metadata neodpovídá checkoutu — možný podvod",
-      );
+      logger.error({ sessionId: session.id, metaUserId, checkoutUserId: checkout.userId }, "Webhook: userId neodpovídá checkoutu");
       return res.status(400).send("User mismatch");
     }
 
-    const orderData = JSON.parse(checkout.data);
+    const data = JSON.parse(checkout.data) as Record<string, any> & { items: PendingItem[]; totalPrice: number };
+    const user = await prisma.user.findUnique({ where: { id: checkout.userId } });
+    if (!user) {
+      logger.error({ sessionId: session.id }, "Webhook: uživatel neexistuje");
+      return res.status(200).json({ message: "User not found" });
+    }
 
-    // Vytvořit objednávku v transakci + smazat PendingCheckout
+    const paymentIntent = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? null;
+    const hasDelivery = data.items.some((i) => i.delivery);
+    // Kód mohl být mezitím smazán – objednávku i tak založíme (sleva už je v ceně)
+    const promoCodeId = data.promoCodeId
+      ? (await prisma.promoCode.findUnique({ where: { id: data.promoCodeId }, select: { id: true } }))?.id ?? null
+      : null;
+
     const order = await prisma.$transaction(async (tx) => {
       const yearShort = new Date().getFullYear().toString().slice(-2);
       const fullYear = new Date().getFullYear();
@@ -87,35 +98,40 @@ export const handleStripeWebhook = async (req: Request, res: Response) => {
         orderBy: { orderNumberCount: "desc" },
         select: { orderNumberCount: true },
       });
-
       const nextNumber = (lastOrder?.orderNumberCount ?? 0) + 1;
-      const paddedNumber = nextNumber.toString().padStart(4, "0");
-      const identifierNumber = `${fullYear}${paddedNumber}`;
-      const fullNumber = `${yearShort}FVE${paddedNumber}`;
+      const padded = nextNumber.toString().padStart(4, "0");
 
-      const newOrder = await tx.order.create({
+      const created = await tx.order.create({
         data: {
           userId: checkout.userId,
-          totalPrice: orderData.totalPrice,
-          orderIdentifier: Number(identifierNumber),
+          totalPrice: data.totalPrice,
+          orderIdentifier: Number(`${fullYear}${padded}`),
           orderNumberCount: nextNumber,
-          orderFullNumber: fullNumber,
+          orderFullNumber: `${yearShort}FVE${padded}`,
           stripeId: session.id,
+          stripePaymentIntent: paymentIntent,
           status: "PAID",
-          address: orderData.address,
-          city: orderData.city,
-          zipCode: orderData.zipCode,
-          country: orderData.country,
-          phone: orderData.phone,
-          companyName: orderData.companyName,
-          companyAddress: orderData.companyAddress,
-          companyCity: orderData.companyCity,
-          companyDIC: orderData.companyDIC,
-          companyICO: orderData.companyICO,
-          companyZipCode: orderData.companyZipCode,
+          customerFirstName: user.firstName,
+          customerLastName: user.lastName,
+          customerEmail: user.email,
+          shippingStatus: hasDelivery ? "PENDING" : "NOT_REQUIRED",
+          promoCodeId,
+          promoCodeText: data.promoCodeText ?? null,
+          promoDiscount: Number(data.promoDiscount) || 0,
+          address: data.address,
+          city: data.city,
+          zipCode: data.zipCode,
+          country: data.country,
+          phone: data.phone,
+          companyName: data.companyName,
+          companyAddress: data.companyAddress,
+          companyCity: data.companyCity,
+          companyDIC: data.companyDIC,
+          companyICO: data.companyICO,
+          companyZipCode: data.companyZipCode,
           items: {
-            create: orderData.items.map((item: any) => ({
-              productId: item.productId || null,
+            create: data.items.map((item) => ({
+              productId: null,
               name: item.name,
               price: item.price,
               credit: item.credit,
@@ -123,148 +139,60 @@ export const handleStripeWebhook = async (req: Request, res: Response) => {
               delivery: item.delivery,
               cardNumber: item.cardNumber || null,
               shipping: item.shipping || null,
+              giftTo: item.giftTo || null,
+              giftFrom: item.giftFrom || null,
+              giftMessage: item.giftMessage || null,
             })),
           },
         },
-        include: { items: true, user: true },
       });
 
-      // Smazat dočasná data
-      await (tx as any).pendingCheckout.delete({ where: { id: session.id } });
+      await tx.pendingCheckout.delete({ where: { id: session.id } });
+      return created;
+    });
+    orderId = order.id;
+    logger.info({ orderId, userId: order.userId }, "Objednávka vytvořena (PAID)");
+  } catch (err: any) {
+    logger.error({ sessionId: session.id, err: err?.message }, "Kritická chyba při vytváření objednávky z webhooku");
+    // 500 => Stripe webhook zopakuje
+    return res.status(500).send("Internal Server Error");
+  }
 
-      return newOrder;
+  // Objednávka je uložená – Stripe už nemusí nic opakovat. Zbytek řešíme sami
+  // a případné chyby jsou vidět v administraci (Objednávky → Problémy).
+  res.status(200).json({ received: true });
+
+  let failures: FulfillmentFailure[] = [];
+  try {
+    failures = (await fulfillOrder(orderId)).failures;
+  } catch (err: any) {
+    logger.error({ orderId, err: err?.message }, "Vyřízení objednávky selhalo");
+    failures = [{ itemId: "-", itemName: "Celá objednávka", error: err?.message ?? "Neznámá chyba" }];
+  }
+
+  try {
+    const order = await loadOrder(orderId);
+    if (!order) return;
+    const invoice = await ensureInvoice(order);
+    const vouchers = await giftVoucherAttachment(order).catch((err) => {
+      logger.error({ orderId, err: err?.message }, "Dárkový poukaz se nepodařilo vytvořit");
+      return null;
     });
 
-    logger.info(
-      { orderId: order.id, userId: order.userId },
-      "Objednávka vytvořena a označena jako PAID",
-    );
-
-    // Zpracovat položky (přiřadit karty, dobít kredit)
-    for (const item of order.items) {
-      try {
-        let card;
-        let newBalance: number;
-
-        if (item.delivery) {
-          card = await prisma.$transaction(async (tx) => {
-            return await assignCardFromPool(tx, order.userId);
-          });
-
-          if (!card) {
-            logger.error(
-              { orderId: order.id, itemId: item.id },
-              "KRITICKÉ: Žádná karta v poolu — zákazník zaplatil, karta nepřiřazena",
-            );
-            await sendCardPoolEmptyAlert(order, item).catch((mailErr: any) =>
-              logger.error(
-                { mailErr },
-                "Nepodařilo se odeslat alert na prázdný pool",
-              ),
-            );
-            continue;
-          }
-
-          const cardCreated = await createOrUpdateCardInNayax(
-            order.user,
-            item.credit!,
-            card,
-          );
-          newBalance = cardCreated.credit;
-
-          logger.info(
-            { orderId: order.id, cardId: card.id, cardNumber: card.number },
-            "Nová karta přiřazena a synchronizována s Nayax",
-          );
-        } else {
-          card = await prisma.card.findUnique({
-            where: { number: item.cardNumber! },
-          });
-
-          if (
-            !card ||
-            card.userId !== order.userId ||
-            !card.identifier ||
-            item.credit === null
-          ) {
-            logger.error(
-              { orderId: order.id, itemId: item.id, cardNumber: item.cardNumber },
-              "KRITICKÉ: Karta nenalezena nebo nepatří uživateli",
-            );
-            continue;
-          }
-
-          newBalance = await addCreditToCard(card.identifier, item.credit);
-
-          await prisma.card.update({
-            where: { id: card.id },
-            data: { credit: newBalance },
-          });
-
-          logger.info(
-            { orderId: order.id, cardId: card.id, addedCredit: item.credit, newBalance },
-            "Kredit dobito na kartu",
-          );
-        }
-
-        if (item.credit) {
-          await prisma.creditLog.create({
-            data: {
-              cardId: card.id,
-              orderId: order.id,
-              userId: order.userId,
-              amount: item.credit,
-              balanceAfter: newBalance!,
-            },
-          });
-        }
-      } catch (itemError: any) {
-        logger.error(
-          {
-            orderId: order.id,
-            itemId: item.id,
-            itemName: item.name,
-            errorMessage: itemError?.message,
-            errorStack: itemError?.stack,
-          },
-          "KRITICKÉ: Selhalo zpracování položky objednávky",
-        );
-      }
-    }
-
-    const deliveryItemCount = order.items
-      .filter((i) => i.delivery)
-      .reduce((sum, i) => sum + i.quantity, 0);
-
-    if (deliveryItemCount > 0) {
-      const remainingCards = await prisma.card.count({
-        where: { userId: null, status: "IN_STOCK" },
-      });
-      if (remainingCards <= LOW_STOCK_THRESHOLD) {
-        sendLowStockAlert(remainingCards).catch((err: any) =>
-          logger.error({ err }, "Nepodařilo se odeslat upozornění na nízkou zásobu"),
-        );
-      }
-    }
-
-    const emailResults = await Promise.allSettled([
-      sendOrderEmailToUser(order.user, order),
-      sendOrderEmailToCompany(order.user, order),
+    const results = await Promise.allSettled([
+      sendOrderConfirmation(order, invoice, failures, vouchers),
+      sendNewOrderNotification(order, invoice, failures),
     ]);
-
-    emailResults.forEach((result, i) => {
-      if (result.status === "rejected") {
-        logger.error(
-          { orderId: order.id, emailIndex: i, error: result.reason },
-          "Nepodařilo se odeslat potvrzovací email",
-        );
-      }
+    results.forEach((r, i) => {
+      if (r.status === "rejected") logger.error({ orderId, emailIndex: i, error: String(r.reason) }, "Potvrzovací e-mail se nepodařilo odeslat");
     });
 
-    logger.info({ orderId: order.id }, "Webhook zpracován úspěšně");
-    res.status(200).json({ received: true });
-  } catch (err) {
-    logger.error({ sessionId: session.id, err }, "Kritická chyba při zpracování webhooku");
-    res.status(500).send("Internal Server Error");
+    if (order.items.some((i) => i.delivery)) {
+      const stock = await isStockLow();
+      if (stock.low) await sendLowStockAlert(stock.remaining);
+    }
+    logger.info({ orderId, failures: failures.length }, "Webhook zpracován");
+  } catch (err: any) {
+    logger.error({ orderId, err: err?.message }, "Chyba při vystavení faktury nebo odeslání e-mailů");
   }
 };

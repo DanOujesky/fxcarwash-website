@@ -50,16 +50,27 @@ function RegisterPage() {
         </div>
         <Field label="E-mail" type="email" autoComplete="email" inputMode="email" error={errors.email?.message} {...register("email")} />
         <PasswordField label="Heslo" autoComplete="new-password" error={errors.password?.message} {...register("password")} />
-        <label className="check" style={{ marginBottom: 24 }}>
+        <label className="check">
           <input type="checkbox" checked={isAgreed} onChange={() => setIsAgreed((v) => !v)} />
           <span>
-            Souhlasím se zpracováním osobních údajů a s{" "}
+            Souhlasím s{" "}
             <Link to="/obchodni-podminky" target="_blank">
               obchodními podmínkami
             </Link>
             .
           </span>
         </label>
+        <label className="check" style={{ marginTop: 12 }}>
+          <input type="checkbox" {...register("marketingConsent")} />
+          <span>Chci občas dostat e-mail o novinkách a akcích (nepovinné, lze kdykoli zrušit).</span>
+        </label>
+        <p className="field-hint" style={{ margin: "12px 0 24px" }}>
+          Osobní údaje zpracováváme za účelem vedení účtu a plnění objednávek podle{" "}
+          <Link to="/ochrana-osobnich-udaju" target="_blank" className="text-link">
+            Zásad ochrany osobních údajů
+          </Link>
+          .
+        </p>
         <ErrorMessage block message={serverError ?? undefined} />
         <button type="submit" className="btn btn-white btn-block" disabled={isSubmitting || !isAgreed}>
           {isSubmitting ? "Registrování…" : "Vytvořit účet"} <span aria-hidden="true">→</span>

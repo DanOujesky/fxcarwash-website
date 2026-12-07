@@ -5,6 +5,7 @@ import { AuthRedirectHandler } from "./utils/AuthRedirectHandler";
 import { ToastContainer } from "./components/Toast";
 import ScrollToTop from "./components/ScrollToTop";
 import GlobalEffects from "./components/GlobalEffects";
+import AnnouncementBar from "./components/AnnouncementBar";
 import EshopGate from "./components/EshopGate";
 import PageLoader from "./components/PageLoader";
 import { LANDING_PATH } from "./constants/site";
@@ -12,6 +13,7 @@ import { LANDING_PATH } from "./constants/site";
 import GatewayPage from "./pages/GatewayPage";
 import LandingPage from "./pages/LandingPage";
 import TermsPage from "./pages/TermsPage";
+import PrivacyPage from "./pages/PrivacyPage";
 import { ComingSoonPage, NotFoundPage } from "./pages/ComingSoonPage";
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const RegisterPage = lazy(() => import("./pages/RegisterPage"));
@@ -52,12 +54,14 @@ function App() {
       <ToastContainer />
       <ScrollToTop />
       <GlobalEffects />
+      <AnnouncementBar />
       <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route index element={<GatewayPage />} />
         <Route path="horni-briza" element={<LandingPage />} />
         <Route path="pripravujeme" element={<ComingSoonPage />} />
         <Route path="obchodni-podminky" element={<TermsPage />} />
+        <Route path="ochrana-osobnich-udaju" element={<PrivacyPage />} />
 
         {Object.entries(LEGACY_SECTIONS).map(([from, id]) => (
           <Route key={from} path={from} element={<KeepSearchRedirect to={`${LANDING_PATH}#${id}`} />} />

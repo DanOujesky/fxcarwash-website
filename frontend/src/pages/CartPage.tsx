@@ -57,8 +57,14 @@ function CartPage() {
             return (
               <li key={item.temp_id} className="cart-item reveal">
                 <div>
-                  <span className="cart-item-tag">{isNewCard ? "Nová karta" : "Dobití kreditu"}</span>
+                  <span className="cart-item-tag">{isNewCard ? (item.gift ? "Dárková karta" : "Nová karta") : "Dobití kreditu"}</span>
                   <h3 className="cart-item-title">{item.name}</h3>
+                  {item.gift && (
+                    <p className="cart-item-meta">
+                      Dárek pro <strong>{item.gift.to}</strong>
+                      {item.gift.from ? <> · od {item.gift.from}</> : null}
+                    </p>
+                  )}
                   {!isNewCard && item.cardNumber && (
                     <p className="cart-item-meta">
                       Karta č. <strong>{item.cardNumber}</strong>
@@ -88,6 +94,7 @@ function CartPage() {
                       value={qty}
                       onChange={(n) => updateCartQuantity(item.temp_id, n)}
                       label="Počet karet"
+                      max={20}
                     />
                   )}
                   <button

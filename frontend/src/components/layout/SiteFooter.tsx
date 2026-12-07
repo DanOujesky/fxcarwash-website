@@ -37,6 +37,7 @@ function SiteFooter({ landing = false }: SiteFooterProps) {
             <p>Žižkova 1125, 252 62 Horoměřice</p>
             <p>IČO: 23579102</p>
             <p>DIČ: CZ23579102</p>
+            <p className="footer-small">Zapsána u Městského soudu v Praze, oddíl C, vložka 429539</p>
           </div>
           <div className="footer-col">
             <h3 className="footer-title">Kontakt</h3>
@@ -61,6 +62,9 @@ function SiteFooter({ landing = false }: SiteFooterProps) {
           </Link>
           <Link to="/obchodni-podminky" className="link-underline">
             Obchodní podmínky e-shopu
+          </Link>
+          <Link to="/ochrana-osobnich-udaju" className="link-underline">
+            Ochrana osobních údajů
           </Link>
           <span className="sf-credit">
             <span className="sf-credit-dot" aria-hidden="true"></span>

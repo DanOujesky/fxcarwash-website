@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useToast } from "../context/ToastContext";
@@ -23,12 +23,54 @@ function OverviewPage() {
 
   const order: Order | undefined = location.state?.order;
 
+  const [promoOpen, setPromoOpen] = useState(false);
+  const [promoInput, setPromoInput] = useState("");
+  const [promoBusy, setPromoBusy] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [promo, setPromo] = useState<{
+    code: string;
+    label: string;
+    type: "DISCOUNT_PERCENT" | "BONUS_PERCENT";
+    discount: number;
+    total: number;
+    items: { name: string; price: number; credit: number; quantity: number }[];
+  } | null>(null);
+
   useEffect(() => {
     if (!loading && !user) navigate("/login", { replace: true });
     else if (!order) navigate("/kosik", { replace: true });
   }, [loading, user, navigate, order]);
 
   if (loading || !user || !order) return <PageLoader />;
+
+  const total = promo ? promo.total : order.price;
+
+  const applyPromo = async (e?: FormEvent) => {
+    e?.preventDefault();
+    if (!promoInput.trim()) return;
+    setPromoBusy(true);
+    setPromoError(null);
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/payment/promo`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ code: promoInput, items: order.items }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPromo(null);
+        setPromoError(data.error || "Kód se nepodařilo uplatnit.");
+        return;
+      }
+      setPromo(data);
+      setPromoInput(data.code);
+    } catch {
+      setPromoError("Nepodařilo se spojit se serverem.");
+    } finally {
+      setPromoBusy(false);
+    }
+  };
 
   const handlePayment = async () => {
     setIsLoading(true);
@@ -37,12 +79,19 @@ function OverviewPage() {
       const res = await fetch(`${import.meta.env.VITE_API_URL}/payment/create-checkout-session`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ order }),
+        body: JSON.stringify({ order: { ...order, price: total, promoCode: promo?.code ?? "" } }),
         credentials: "include",
       });
       const data = await res.json();
       if (res.ok) {
         window.location.href = data.url;
+        return;
+      }
+      if (data.promoError) {
+        setPromo(null);
+        setPromoOpen(true);
+        setPromoError(data.error);
+        showToast({ type: "error", title: "Slevový kód nelze použít", message: data.error });
         return;
       }
       if (data.outOfStock) {
@@ -134,30 +183,39 @@ function OverviewPage() {
           )}
 
           <ul className="cart-list">
-            {order.items.map((item) => {
+            {order.items.map((item, idx) => {
               const isNewCard = item.id === PRODUCT_ID.NEW_CARD || !!item.shipping;
               const qty = item.quantity || 1;
+              const priced = promo?.items[idx];
+              const credit = priced ? priced.credit : Math.round(item.credit * (1 + (user.discount || 0) / 100));
+              const linePrice = priced ? priced.price * qty : item.price * qty;
               return (
                 <li key={item.temp_id} className="cart-item reveal">
                   <div>
-                    <span className="cart-item-tag">{isNewCard ? "Nová karta" : "Dobití kreditu"}</span>
+                    <span className="cart-item-tag">{isNewCard ? (item.gift ? "Dárková karta" : "Nová karta") : "Dobití kreditu"}</span>
                     <h3 className="cart-item-title">
                       {isNewCard ? `F.X. karta v hodnotě ${formatCurrency(item.price)}` : `Dobití kreditu ${formatCurrency(item.price)}`}
                     </h3>
+                    {item.gift && (
+                      <p className="cart-item-meta">
+                        Dárek pro <strong>{item.gift.to}</strong>
+                      </p>
+                    )}
                     {!isNewCard && item.cardNumber && (
                       <p className="cart-item-meta">
                         Karta č. <strong>{item.cardNumber}</strong>
                       </p>
                     )}
-                    {user.discount > 0 && (
+                    {credit !== item.credit && (
                       <p className="cart-item-bonus">
-                        Připíšeme {Math.round(item.credit * (1 + user.discount / 100)).toLocaleString("cs-CZ")} kreditů
+                        Připíšeme {credit.toLocaleString("cs-CZ")} kreditů
                         {isNewCard && qty > 1 ? " na každou kartu" : ""}
                       </p>
                     )}
                   </div>
                   <div className="cart-item-side">
-                    <span className="cart-item-price">{formatCurrency(item.price * qty)}</span>
+                    {priced && priced.price !== item.price && <s className="cart-item-old">{formatCurrency(item.price * qty)}</s>}
+                    <span className="cart-item-price">{formatCurrency(linePrice)}</span>
                     <span className="cart-item-meta">{qty} ks</span>
                   </div>
                 </li>
@@ -166,7 +224,59 @@ function OverviewPage() {
           </ul>
         </div>
 
-        <OrderSummary totalPrice={order.price} title="Souhrn">
+        <OrderSummary
+          totalPrice={total}
+          title="Souhrn"
+          extraRows={
+            promo
+              ? [
+                  promo.type === "DISCOUNT_PERCENT"
+                    ? { label: `Sleva (${promo.code})`, value: `−${formatCurrency(promo.discount)}` }
+                    : { label: `Akce ${promo.code}`, value: promo.label },
+                ]
+              : []
+          }
+        >
+          <div className="summary-block promo-box">
+            {promo ? (
+              <p className="promo-applied">
+                <CheckIcon /> Kód <strong>{promo.code}</strong> uplatněn – {promo.label.toLowerCase()}.{" "}
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => {
+                    setPromo(null);
+                    setPromoInput("");
+                  }}
+                >
+                  Odebrat
+                </button>
+              </p>
+            ) : promoOpen ? (
+              <form className="promo-form" onSubmit={applyPromo} noValidate>
+                <label htmlFor="promo-code" className="sr-only">
+                  Slevový kód
+                </label>
+                <input
+                  id="promo-code"
+                  value={promoInput}
+                  onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                  placeholder="Slevový kód"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  maxLength={30}
+                />
+                <button type="submit" className="btn btn-ghost btn-sm" disabled={promoBusy || !promoInput.trim()}>
+                  {promoBusy ? "Ověřuji…" : "Uplatnit"}
+                </button>
+                {promoError && <p className="field-error promo-error">{promoError}</p>}
+              </form>
+            ) : (
+              <button type="button" className="text-link" onClick={() => setPromoOpen(true)}>
+                Mám slevový kód
+              </button>
+            )}
+          </div>
           <div className="summary-block">
             <h4>Kontaktní údaje</h4>
             <p>
@@ -219,7 +329,7 @@ function OverviewPage() {
           </label>
           <div className="actions actions--stack">
             <button type="button" className="btn btn-white" onClick={handlePayment} disabled={!isAgreed || isLoading}>
-              {isLoading ? "Přesměrování…" : `Zaplatit ${formatCurrency(order.price)}`}
+              {isLoading ? "Přesměrování…" : `Zaplatit ${formatCurrency(total)}`}
             </button>
             <button type="button" className="btn btn-ghost" onClick={handleGoingBack}>
               Zpět

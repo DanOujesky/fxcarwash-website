@@ -6,8 +6,12 @@ interface Card {
   name: string;
   credit: number;
   status: string;
+  giftTo?: string | null;
+  claimCode?: string | null;
 }
 interface User {
+  id: string;
+  marketingConsent: boolean;
   firstName: string;
   lastName: string;
   email: string;

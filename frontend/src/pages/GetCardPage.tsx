@@ -28,8 +28,10 @@ function GetCardPage() {
     formState: { errors, isSubmitting },
   } = useForm<NewCardInput>({
     resolver: zodResolver(newCardSchema),
-    defaultValues: { shipping: undefined, quantity: 1, credit: 500 },
+    defaultValues: { shipping: undefined, quantity: 1, credit: 500, isGift: false, giftTo: "", giftFrom: "", giftMessage: "" },
   });
+  const isGift = !!watch("isGift");
+  const giftMessage = watch("giftMessage") ?? "";
 
   const shipping = watch("shipping");
   const credit = Number(watch("credit")) || 0;
@@ -43,10 +45,14 @@ function GetCardPage() {
 
   const onSubmit = (data: NewCardInput) => {
     const creditValue = Number(data.credit);
+    const gift = data.isGift && data.giftTo
+      ? { to: data.giftTo.trim(), from: data.giftFrom?.trim() || undefined, message: data.giftMessage?.trim() || undefined }
+      : undefined;
     const newOrderItem: OrderItem = {
       id: PRODUCT_ID.NEW_CARD,
       temp_id: crypto.randomUUID(),
-      name: "Objednání nové F.X. karty",
+      name: gift ? "Dárková F.X. karta" : "Objednání nové F.X. karty",
+      gift,
       price: creditValue,
       delivery: true,
       shipping: data.shipping,
@@ -54,7 +60,7 @@ function GetCardPage() {
       credit: creditValue,
     };
     addToCart(newOrderItem);
-    showToast({ type: "success", title: "Přidáno do košíku", message: "Nová F.X. karta" });
+    showToast({ type: "success", title: "Přidáno do košíku", message: gift ? `Dárková karta pro ${gift.to}` : "Nová F.X. karta" });
     navigate("/kosik");
   };
 
@@ -108,12 +114,45 @@ function GetCardPage() {
           </p>
         )}
 
+        <hr className="panel-sep" />
+        <label className="check gift-toggle">
+          <input type="checkbox" {...register("isGift")} />
+          <span>
+            <strong>Koupit jako dárek</strong> – přidáme dárkový poukaz s věnováním k vytištění
+          </span>
+        </label>
+        {isGift && (
+          <div className="gift-fields">
+            <div className="field-row">
+              <div className={`field${errors.giftTo ? " has-error" : ""}`}>
+                <label htmlFor="gift-to">Pro koho</label>
+                <input id="gift-to" maxLength={60} placeholder="Např. Tatínek" {...register("giftTo")} />
+                {errors.giftTo?.message && <p className="field-error">{errors.giftTo.message}</p>}
+              </div>
+              <div className="field">
+                <label htmlFor="gift-from">Od koho</label>
+                <input id="gift-from" maxLength={60} placeholder={user.firstName} {...register("giftFrom")} />
+              </div>
+            </div>
+            <div className={`field${errors.giftMessage ? " has-error" : ""}`}>
+              <label htmlFor="gift-msg">Věnování (nepovinné)</label>
+              <textarea id="gift-msg" rows={3} maxLength={240} placeholder="Ať se blýská! Všechno nejlepší k narozeninám." {...register("giftMessage")} />
+              <p className="field-hint">{giftMessage.length}/240</p>
+              {errors.giftMessage?.message && <p className="field-error">{errors.giftMessage.message}</p>}
+            </div>
+            <p className="field-hint">
+              Kartu doručíme Vám (podle zvoleného způsobu doručení) a dárkový poukaz pošleme e-mailem k vytištění.
+              Obdarovaný si kartu může kódem z poukazu přidat do svého účtu a sám ji dobíjet.
+            </p>
+          </div>
+        )}
+
         <div className="field" style={{ marginTop: 24 }}>
           <label htmlFor="qty">Počet karet</label>
           <Controller
             control={control}
             name="quantity"
-            render={({ field }) => <QuantityInput value={field.value} onChange={field.onChange} label="Počet karet" />}
+            render={({ field }) => <QuantityInput value={field.value} onChange={field.onChange} label="Počet karet" max={20} />}
           />
           {errors.quantity?.message && <p className="field-error">{errors.quantity.message}</p>}
         </div>
