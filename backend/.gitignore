@@ -1,3 +1,6 @@
 node_modules
 .env
 /src/generated/prisma
+
+# náhled e-mailů (npm run preview:mails)
+mail-preview

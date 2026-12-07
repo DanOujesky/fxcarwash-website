@@ -234,7 +234,7 @@ export function renderEmail(o: EmailOptions): { html: string; text: string } {
       </p>
       <p style="margin:0;font:11px/1.6 ${FONT};color:#9a9a9a;">
         ${esc(COMPANY.legalName)}, ${esc(COMPANY.street)}, ${esc(COMPANY.zipCity)} · IČ ${esc(COMPANY.ico)}, DIČ ${esc(COMPANY.dic)}<br>
-        © ${year} ${esc(COMPANY.legalName)}. Tento e-mail se týká Vašeho účtu nebo objednávky, proto jej zasíláme i bez souhlasu s obchodními sděleními.
+        © ${year} ${esc(COMPANY.legalName)} Tento e-mail se týká Vašeho účtu nebo objednávky, proto jej zasíláme i bez souhlasu s obchodními sděleními.
       </p>`;
 
   const html = `<!DOCTYPE html>

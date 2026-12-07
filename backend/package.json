@@ -8,6 +8,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "prisma generate && tsup",
     "start": "node dist/server.js",
+    "preview:mails": "tsx scripts/preview-mails.ts",
     "migrate:uploads-webp": "tsx scripts/migrate-uploads-to-webp.ts",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
