@@ -208,7 +208,9 @@ function renderBlockText(b: EmailBlock): string {
 }
 
 export function renderEmail(o: EmailOptions): { html: string; text: string } {
-  const logoUrl = `${SITE_URL}/assets/images/email-logo.png`;
+  // Logo má černé pozadí přímo v obrázku a pruh je přes gradient: Gmail v tmavém režimu
+  // přebarví černou plochu na bílou (obrázky a gradienty ne) a bílé logo by na ní zmizelo
+  const logoUrl = `${SITE_URL}/assets/images/email-logo-black.png`;
   const year = new Date().getFullYear();
   const signature = o.signature !== false && !o.internal;
 
@@ -252,6 +254,7 @@ export function renderEmail(o: EmailOptions): { html: string; text: string } {
   @media only screen and (max-width:620px){
     .container{width:100%!important;}
     .px{padding-left:24px!important;padding-right:24px!important;}
+    .logo{padding-left:8px!important;padding-right:8px!important;}
     .h1{font-size:24px!important;}
   }
 </style>
@@ -261,9 +264,9 @@ export function renderEmail(o: EmailOptions): { html: string; text: string } {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.page}" style="background:${C.page};">
   <tr><td align="center" style="padding:32px 12px;">
     <table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;">
-      <tr><td bgcolor="#0b0b0b" style="background:#0b0b0b;padding:28px 40px;" class="px">
+      <tr><td bgcolor="#0b0b0b" style="background-color:#0b0b0b;background-image:linear-gradient(#0b0b0b,#0b0b0b);padding:12px 24px;" class="logo">
         <a href="${esc(SITE_URL)}" target="_blank" style="text-decoration:none;">
-          <img src="${esc(logoUrl)}" width="104" alt="${esc(COMPANY.brand)}" style="display:block;width:104px;height:auto;border:0;color:#ffffff;font:700 18px ${FONT};">
+          <img src="${esc(logoUrl)}" width="136" height="104" alt="${esc(COMPANY.brand)}" style="display:block;width:136px;height:104px;border:0;background-color:#0b0b0b;color:#ffffff;font:700 18px ${FONT};">
         </a>
       </td></tr>
       <tr><td bgcolor="#ffffff" style="background:#ffffff;padding:40px 40px 16px;" class="px">
