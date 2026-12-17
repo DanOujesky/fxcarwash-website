@@ -26,7 +26,7 @@ export const getAdminStats = async (_req: Request, res: Response) => {
         prisma.user.count({ where: { deletedAt: null } }),
         prisma.user.count({ where: { deletedAt: null, createdAt: { gte: new Date(Date.now() - 30 * 24 * 3600 * 1000) } } }),
         prisma.order.count({ where: { status: "PAID", shippingStatus: "PENDING" } }),
-        prisma.order.count({ where: { status: { not: "PENDING" }, items: { some: { fulfillment: { not: "DONE" } } } } }),
+        prisma.order.count({ where: { status: { notIn: ["PENDING", "REFUNDED"] }, items: { some: { fulfillment: { not: "DONE" } } } } }),
         prisma.cardWaitlist.count(),
         prisma.creditLog.aggregate({ where: { type: "ORDER" }, _sum: { amount: true } }),
         prisma.$queryRaw<{ month: Date; revenue: bigint; orders: bigint }[]>`

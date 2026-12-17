@@ -161,7 +161,7 @@ export default function OverviewTab({ go }: { go: (tab: string, params?: Record<
                   <td>{o.customer}</td>
                   <td className="hide-sm">
                     <Badge tone={ORDER_STATUS[o.status]?.tone}>{ORDER_STATUS[o.status]?.label ?? o.status}</Badge>{" "}
-                    {o.shippingStatus !== "NOT_REQUIRED" && <Badge tone={SHIPPING_STATUS[o.shippingStatus]?.tone}>{SHIPPING_STATUS[o.shippingStatus]?.label}</Badge>}
+                    {o.shippingStatus !== "NOT_REQUIRED" && o.status !== "REFUNDED" && <Badge tone={SHIPPING_STATUS[o.shippingStatus]?.tone}>{SHIPPING_STATUS[o.shippingStatus]?.label}</Badge>}
                   </td>
                   <td className="num">{czk(o.totalPrice)}</td>
                   <td className="num muted hide-sm">{dateTime(o.createdAt)}</td>

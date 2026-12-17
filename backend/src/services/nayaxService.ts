@@ -533,6 +533,25 @@ export const adjustCardCredit = async (card: { identifier: string; cardId: strin
   return next;
 };
 
+/** Vynuluje kredit karty v Nayaxu. Vrací původní zůstatek, nebo null, když ji Nayax nezná. */
+export const resetCardInNayax = async (identifier: string): Promise<number | null> => {
+  const existing = await getCardByIdentifier(identifier).then(firstCard, (err: any) => {
+    if (err?.message?.includes("[404]")) return null;
+    throw err;
+  });
+  if (!existing) return null;
+  const credit = existing.CardCreditAttributes?.Credit ?? 0;
+  if (credit !== 0) {
+    const cardId = existing.CardDetails?.CardID;
+    if (!cardId) throw new Error("Chybí Nayax CardID");
+    await fetchNayax(`/operational/v2/cards/${cardId}`, {
+      method: "PUT",
+      body: JSON.stringify({ ...existing, CardCreditAttributes: { ...existing.CardCreditAttributes, Credit: 0 } }),
+    });
+  }
+  return Math.round(credit);
+};
+
 /** Aktualizace držitele karty (jméno, e-mail, telefon) po změně profilu – kredit se nemění. */
 export const updateCardHolderInNayax = async (
   card: { identifier: string; cardId: string | null },

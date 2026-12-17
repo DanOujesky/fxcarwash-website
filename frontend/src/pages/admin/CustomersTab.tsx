@@ -270,7 +270,7 @@ export function CustomerDetail({ id, onClose, onChanged, openOrder }: { id: stri
                       <td>
                         <div className="badges">
                           <Badge tone={ORDER_STATUS[o.status]?.tone}>{ORDER_STATUS[o.status]?.label}</Badge>
-                          {o.shippingStatus !== "NOT_REQUIRED" && <Badge tone={SHIPPING_STATUS[o.shippingStatus]?.tone}>{SHIPPING_STATUS[o.shippingStatus]?.label}</Badge>}
+                          {o.shippingStatus !== "NOT_REQUIRED" && o.status !== "REFUNDED" && <Badge tone={SHIPPING_STATUS[o.shippingStatus]?.tone}>{SHIPPING_STATUS[o.shippingStatus]?.label}</Badge>}
                         </div>
                       </td>
                       <td className="num">{czk(o.totalPrice)}</td>

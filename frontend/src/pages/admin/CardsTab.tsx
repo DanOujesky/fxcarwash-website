@@ -62,7 +62,7 @@ export default function CardsTab({ params, setParams, openCustomer }: { params: 
 
   const doReclaim = async () => {
     if (!reclaim.trim()) return;
-    if (!window.confirm(`Vrátit kartu ${reclaim.trim()} do skladu? Zmizí zákazníkovi z účtu a její kredit se v systému vynuluje.`)) return;
+    if (!window.confirm(`Vrátit kartu ${reclaim.trim()} do skladu? Zmizí zákazníkovi z účtu a její kredit se vynuluje.`)) return;
     setReclaiming(true);
     try {
       const r = await api<{ message: string }>("/admin/cards/reclaim", { method: "POST", body: { cardNumber: reclaim.trim() } });

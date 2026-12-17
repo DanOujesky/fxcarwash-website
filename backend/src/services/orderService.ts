@@ -32,6 +32,8 @@ export type FulfillmentFailure = { itemId: string; itemName: string; error: stri
 
 const running = new Set<string>();
 
+export const isFulfilling = (orderId: string) => running.has(orderId);
+
 const MAX_AUTO_ATTEMPTS = 50;
 
 /**
@@ -57,6 +59,7 @@ export async function fulfillOrder(orderId: string, opts: { auto?: boolean } = {
     if (order.status === "PENDING" || order.status === "CANCELLED") {
       throw new Error("Objednávka není zaplacená");
     }
+    if (order.status === "REFUNDED") throw new Error("Za objednávku se vrátily peníze, už se nevyřizuje.");
 
     const failures: FulfillmentFailure[] = [];
     const hadOpen = order.items.some((i) => i.fulfillment !== "DONE");
@@ -205,7 +208,7 @@ export const normalizeClaimCode = (code: unknown) => String(code ?? "").toUpperC
 export async function giftVoucherAttachment(order: FullOrder) {
   const numbers = order.items.filter((i) => i.giftTo).flatMap((i) => i.assignedCards);
   if (!numbers.length) return null;
-  const cards = await prisma.card.findMany({ where: { number: { in: numbers }, giftTo: { not: null } }, orderBy: { number: "asc" } });
+  const cards = await prisma.card.findMany({ where: { number: { in: numbers }, giftTo: { not: null }, giftOrderId: order.id }, orderBy: { number: "asc" } });
   if (!cards.length) return null;
   const pdf = await renderGiftVoucherPdf(cards);
   return { filename: `darkovy-poukaz-${order.orderIdentifier}.pdf`, content: pdf };
