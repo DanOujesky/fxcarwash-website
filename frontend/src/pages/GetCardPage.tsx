@@ -97,8 +97,8 @@ function GetCardPage() {
           {errors.shipping?.message && <p className="field-error">{errors.shipping.message}</p>}
           {shipping === "op" && (
             <p className="field-hint">
-              Osobní převzetí na adrese naší provozovny: K Černému mostu, 330 12 Horní Bříza. Jakmile bude Vaše karta
-              připravena, kontaktujeme Vás telefonicky nebo e-mailem.
+              Osobní převzetí na adrese naší provozovny: K Černému mostu, 330 12 Horní Bříza. Termín předání si
+              s Vámi domluvíme telefonicky nebo e-mailem.
             </p>
           )}
         </fieldset>

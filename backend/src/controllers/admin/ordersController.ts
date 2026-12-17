@@ -9,7 +9,6 @@ import { sendCompletionMails } from "../../services/orderProcessing.js";
 import { renderCreditNotePdf } from "../../services/invoiceService.js";
 import {
   sendInvoiceCopyEmail,
-  sendReadyForPickupEmail,
   sendRefundEmail,
   sendShippedEmail,
 } from "../../mails/orderMails.js";
@@ -180,7 +179,7 @@ export const updateShipping = async (req: Request, res: Response) => {
   const trackingNumber = typeof req.body.trackingNumber === "string" ? req.body.trackingNumber.trim().slice(0, 40) : undefined;
   const notify = req.body.notify !== false;
 
-  if (!["PENDING", "SHIPPED", "READY_FOR_PICKUP", "DELIVERED"].includes(status)) {
+  if (!["PENDING", "SHIPPED", "DELIVERED"].includes(status)) {
     return res.status(400).json({ error: "Neplatný stav" });
   }
 
@@ -198,7 +197,6 @@ export const updateShipping = async (req: Request, res: Response) => {
       shippingStatus: status,
       ...(trackingNumber !== undefined ? { trackingNumber: trackingNumber || null } : {}),
       ...(status === "SHIPPED" ? { shippedAt: now } : {}),
-      ...(status === "READY_FOR_PICKUP" ? { readyAt: now } : {}),
       ...(status === "DELIVERED" ? { deliveredAt: now } : {}),
       ...(status === "SHIPPED" && order.status === "PAID" ? { status: "SHIPPED" } : {}),
     },
@@ -206,10 +204,9 @@ export const updateShipping = async (req: Request, res: Response) => {
   });
 
   let mailInfo = "";
-  if (notify && (status === "SHIPPED" || status === "READY_FOR_PICKUP")) {
+  if (notify && status === "SHIPPED") {
     try {
-      if (status === "SHIPPED") await sendShippedEmail(updated);
-      else await sendReadyForPickupEmail(updated);
+      await sendShippedEmail(updated);
       mailInfo = " Zákazník dostal e-mail.";
     } catch (err: any) {
       mailInfo = ` E-mail se nepodařilo odeslat: ${err?.message}`;

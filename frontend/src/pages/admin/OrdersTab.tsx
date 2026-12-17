@@ -90,7 +90,6 @@ export default function OrdersTab({
               <option value="">Vše</option>
               <option value="PENDING">K vyřízení</option>
               <option value="SHIPPED">Odesláno</option>
-              <option value="READY_FOR_PICKUP">K vyzvednutí</option>
               <option value="DELIVERED">Předáno</option>
               <option value="NOT_REQUIRED">Jen dobití</option>
             </select>
@@ -216,7 +215,6 @@ type OrderDetailData = {
   shippingStatus: string;
   trackingNumber: string | null;
   shippedAt: string | null;
-  readyAt: string | null;
   deliveredAt: string | null;
   adminNote: string | null;
   phone: string | null;
@@ -265,6 +263,8 @@ function OrderDetail({ id, onClose, onChanged, openCustomer }: { id: string; onC
   }, [id]);
 
   useEffect(load, [load]);
+
+  const byPost = !!order?.items.some((i) => i.delivery && i.shipping !== "op");
 
   const run = async (key: string, fn: () => Promise<{ message?: string } | void>, okTitle = "Hotovo") => {
     setBusy(key);
@@ -407,26 +407,23 @@ function OrderDetail({ id, onClose, onChanged, openCustomer }: { id: string; onC
               <h3 className="subhead">Doručení karty</h3>
               <KV
                 rows={[
-                  ["Způsob", order.items.some((i) => i.delivery && i.shipping === "op") ? "Osobní převzetí v mycím centru" : "Česká pošta"],
-                  ["Odesláno", order.shippedAt ? dateTime(order.shippedAt) : "—"],
-                  ["Připraveno k vyzvednutí", order.readyAt ? dateTime(order.readyAt) : "—"],
+                  ["Způsob", order.items.some((i) => i.delivery && i.shipping === "op") ? "Osobní převzetí v mycím centru – domluvit předání" : "Česká pošta"],
+                  ...(byPost ? ([["Odesláno", order.shippedAt ? dateTime(order.shippedAt) : "—"]] as [string, string][]) : []),
                   ["Předáno", order.deliveredAt ? dateTime(order.deliveredAt) : "—"],
                 ]}
               />
-              <div className="inline-form" style={{ marginTop: 14 }}>
-                <div className="field">
-                  <label htmlFor="tracking">Číslo zásilky (volitelné)</label>
-                  <input id="tracking" value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="např. DR1234567890C" />
+              {byPost && (
+                <div className="inline-form" style={{ marginTop: 14 }}>
+                  <div className="field">
+                    <label htmlFor="tracking">Číslo zásilky (volitelné)</label>
+                    <input id="tracking" value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="např. DR1234567890C" />
+                  </div>
                 </div>
-              </div>
+              )}
               <div className="actions">
-                {order.items.some((i) => i.delivery && i.shipping !== "op") ? (
+                {byPost && (
                   <button type="button" className="btn btn-white btn-sm" disabled={!!busy} onClick={() => setShipping("SHIPPED")}>
                     {busy === "ship-SHIPPED" ? "Ukládám…" : order.shippingStatus === "SHIPPED" ? "Znovu poslat e-mail o odeslání" : "Odesláno + e-mail zákazníkovi"}
-                  </button>
-                ) : (
-                  <button type="button" className="btn btn-white btn-sm" disabled={!!busy} onClick={() => setShipping("READY_FOR_PICKUP")}>
-                    {busy === "ship-READY_FOR_PICKUP" ? "Ukládám…" : "Připraveno k vyzvednutí + e-mail"}
                   </button>
                 )}
                 <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => setShipping("DELIVERED", false)}>
