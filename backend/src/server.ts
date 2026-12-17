@@ -16,6 +16,7 @@ import adminRoutes from "./routes/adminRoutes.js";
 import contactRoutes from "./routes/contactRoutes.js";
 import { getActiveAnnouncement } from "./controllers/admin/miscController.js";
 import { closeInvoiceBrowser } from "./services/invoiceService.js";
+import { startOrderRecovery } from "./services/orderProcessing.js";
 import { connectDB, disconnectDB } from "./config/db.js";
 
 const app = express();
@@ -74,6 +75,8 @@ async function startServer() {
       logger.info({ port: PORT }, "Server spuštěn");
     });
 
+    const stopOrderRecovery = startOrderRecovery();
+
     process.on("unhandledRejection", (err) => {
       logger.error({ err }, "Unhandled Promise Rejection");
       server.close(async () => {
@@ -84,6 +87,7 @@ async function startServer() {
 
     process.on("SIGTERM", async () => {
       logger.info("SIGTERM přijat, ukončuji server...");
+      stopOrderRecovery();
       server.close(async () => {
         await closeInvoiceBrowser();
         await disconnectDB();

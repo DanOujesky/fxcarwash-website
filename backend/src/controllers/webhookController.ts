@@ -2,8 +2,7 @@ import Stripe from "stripe";
 import { prisma } from "../config/db.js";
 import { Request, Response } from "express";
 import { logger } from "../utils/logger.js";
-import { ensureInvoice, fulfillOrder, giftVoucherAttachment, isStockLow, loadOrder, FulfillmentFailure } from "../services/orderService.js";
-import { sendLowStockAlert, sendNewOrderNotification, sendOrderConfirmation } from "../mails/orderMails.js";
+import { ORDER_PAID_EVENT, processPaidOrder } from "../services/orderProcessing.js";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
@@ -148,6 +147,7 @@ export const handleStripeWebhook = async (req: Request, res: Response) => {
       });
 
       await tx.pendingCheckout.delete({ where: { id: session.id } });
+      await tx.auditLog.create({ data: { action: ORDER_PAID_EVENT, entityType: "order", entityId: created.id } });
       return created;
     });
     orderId = order.id;
@@ -158,41 +158,10 @@ export const handleStripeWebhook = async (req: Request, res: Response) => {
     return res.status(500).send("Internal Server Error");
   }
 
-  // Objednávka je uložená – Stripe už nemusí nic opakovat. Zbytek řešíme sami
-  // a případné chyby jsou vidět v administraci (Objednávky → Problémy).
+  // Objednávka je uložená – Stripe už nemusí nic opakovat. Zbytek řešíme sami;
+  // co se teď nepovede, dokončí pravidelná kontrola (recoverOrders) a je to vidět
+  // v administraci (Objednávky → Problémy).
   res.status(200).json({ received: true });
 
-  let failures: FulfillmentFailure[] = [];
-  try {
-    failures = (await fulfillOrder(orderId)).failures;
-  } catch (err: any) {
-    logger.error({ orderId, err: err?.message }, "Vyřízení objednávky selhalo");
-    failures = [{ itemId: "-", itemName: "Celá objednávka", error: err?.message ?? "Neznámá chyba" }];
-  }
-
-  try {
-    const order = await loadOrder(orderId);
-    if (!order) return;
-    const invoice = await ensureInvoice(order);
-    const vouchers = await giftVoucherAttachment(order).catch((err) => {
-      logger.error({ orderId, err: err?.message }, "Dárkový poukaz se nepodařilo vytvořit");
-      return null;
-    });
-
-    const results = await Promise.allSettled([
-      sendOrderConfirmation(order, invoice, failures, vouchers),
-      sendNewOrderNotification(order, invoice, failures),
-    ]);
-    results.forEach((r, i) => {
-      if (r.status === "rejected") logger.error({ orderId, emailIndex: i, error: String(r.reason) }, "Potvrzovací e-mail se nepodařilo odeslat");
-    });
-
-    if (order.items.some((i) => i.delivery)) {
-      const stock = await isStockLow();
-      if (stock.low) await sendLowStockAlert(stock.remaining);
-    }
-    logger.info({ orderId, failures: failures.length }, "Webhook zpracován");
-  } catch (err: any) {
-    logger.error({ orderId, err: err?.message }, "Chyba při vystavení faktury nebo odeslání e-mailů");
-  }
+  await processPaidOrder(orderId);
 };

@@ -5,10 +5,10 @@ import { prisma } from "../../config/db.js";
 import { logger } from "../../utils/logger.js";
 import { logAudit } from "../../utils/audit.js";
 import { ensureInvoice, fulfillOrder, loadOrder, nextCreditNoteNumber, giftVoucherAttachment } from "../../services/orderService.js";
+import { sendCompletionMails } from "../../services/orderProcessing.js";
 import { renderCreditNotePdf } from "../../services/invoiceService.js";
 import {
   sendInvoiceCopyEmail,
-  sendOrderCompletedEmail,
   sendReadyForPickupEmail,
   sendRefundEmail,
   sendShippedEmail,
@@ -156,15 +156,18 @@ export const retryFulfillment = async (req: Request, res: Response) => {
   try {
     const { failures, completedNow } = await fulfillOrder(id);
     await logAudit(req, "order.fulfill_retry", "order", id, { failures: failures.map((f) => f.error) });
-    if (completedNow) {
-      const order = await loadOrder(id);
-      const vouchers = order ? await giftVoucherAttachment(order).catch(() => null) : null;
-      if (order) sendOrderCompletedEmail(order, vouchers).catch((err) => logger.warn({ err: err?.message }, "E-mail o dokončení se nepodařilo odeslat"));
-    }
+    const customerNotified = completedNow && (await sendCompletionMails(id)).customerNotified;
     if (failures.length) {
       return res.status(409).json({ error: failures.map((f) => `${f.itemName}: ${f.error}`).join(" · "), failures });
     }
-    res.json({ success: true, message: completedNow ? "Objednávka je vyřízená, zákazník dostal e-mail." : "Objednávka už byla vyřízená." });
+    res.json({
+      success: true,
+      message: !completedNow
+        ? "Objednávka už byla vyřízená."
+        : customerNotified
+          ? "Objednávka je vyřízená, zákazník dostal e-mail s fakturou."
+          : "Objednávka je vyřízená, ale e-mail zákazníkovi se nepodařilo odeslat.",
+    });
   } catch (err: any) {
     res.status(400).json({ error: err?.message ?? "Vyřízení se nezdařilo" });
   }
@@ -184,6 +187,9 @@ export const updateShipping = async (req: Request, res: Response) => {
   const order = await loadOrder(id);
   if (!order || order.status === "PENDING") return res.status(404).json({ error: "Objednávka nenalezena" });
   if (order.shippingStatus === "NOT_REQUIRED") return res.status(400).json({ error: "Objednávka neobsahuje fyzickou kartu" });
+  if (status !== "PENDING" && !order.refundedAmount && order.items.some((i) => i.delivery && i.fulfillment !== "DONE")) {
+    return res.status(400).json({ error: "Objednávka ještě nemá přiřazené všechny karty. Nejdřív ji dokončete tlačítkem „Zkusit znovu“." });
+  }
 
   const now = new Date();
   const updated = await prisma.order.update({

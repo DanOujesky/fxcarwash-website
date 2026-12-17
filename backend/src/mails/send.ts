@@ -1,6 +1,7 @@
 import { resend } from "../utils/mailer.js";
 import { COMPANY } from "../config/company.js";
 import { logger } from "../utils/logger.js";
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 
@@ -29,7 +30,7 @@ export async function sendMail(opts: {
 
   const senderName = opts.kind === "system" ? `${COMPANY.brand} – systém` : COMPANY.brand;
 
-  const { data, error } = await resend.emails.send({
+  const payload = {
     from: `${senderName} <${from}>`,
     to: opts.to,
     subject: opts.subject,
@@ -37,7 +38,16 @@ export async function sendMail(opts: {
     text: opts.text,
     replyTo: opts.replyTo ?? (opts.kind === "system" ? undefined : COMPANY.email),
     attachments: opts.attachments,
-  });
+  };
+
+  // Krátký výpadek nebo limit Resendu zkusíme znovu; díky klíči se e-mail nikdy nepošle dvakrát
+  const idempotencyKey = crypto.randomUUID();
+  let { data, error } = await resend.emails.send(payload, { idempotencyKey });
+  for (const delay of [1_000, 4_000]) {
+    if (!error || (error.statusCode && error.statusCode !== 429 && error.statusCode < 500)) break;
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    ({ data, error } = await resend.emails.send(payload, { idempotencyKey }));
+  }
 
   if (error) {
     logger.error({ error, subject: opts.subject }, "Resend odmítl e-mail");
