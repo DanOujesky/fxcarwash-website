@@ -65,20 +65,26 @@ function addressBlocks(order: OrderMailData): EmailBlock[] {
   return blocks;
 }
 
-function nextSteps(order: OrderMailData, hasProblem: boolean): EmailBlock | null {
+function nextSteps(order: OrderMailData, hasProblem: boolean, completedLater = false): EmailBlock | null {
   if (hasProblem) return null;
   const steps: string[] = [];
   const delivery = order.items.filter((i) => i.delivery);
   const topups = order.items.filter((i) => !i.delivery);
+  const many = delivery.reduce((sum, i) => sum + i.quantity, 0) > 1;
+  const manyGifts = delivery.filter((i) => i.giftTo).reduce((sum, i) => sum + i.quantity, 0) > 1;
+  // Zákazník se s námi mezitím mohl domluvit jinak – dodatečný e-mail to nesmí popřít
+  const agreed = completedLater ? " Pokud už jsme se na předání domluvili, platí náš domluvený termín." : "";
   if (delivery.some((i) => i.shipping !== "op")) {
-    steps.push("Karty připravíme a odešleme Českou poštou, obvykle do 2 pracovních dnů. Číslo zásilky Vám pošleme e-mailem.");
+    steps.push(`${many ? "Karty" : "Kartu"} odešleme Českou poštou. Jakmile ${many ? "je" : "ji"} předáme poště, dáme Vám vědět e-mailem.${agreed}`);
   }
   if (delivery.some((i) => i.shipping === "op")) {
-    steps.push(`Jakmile bude karta připravená k vyzvednutí v mycím centru (${COMPANY.washAddress}), dáme Vám vědět e-mailem.`);
+    steps.push(`Osobní předání v mycím centru (${COMPANY.washAddress}) si domluvíme telefonicky nebo e-mailem. Ozveme se Vám, nebo se ozvěte Vy nám: ${COMPANY.phone}, ${COMPANY.email}.${agreed}`);
   }
-  if (delivery.length) steps.push("Kredit je na kartě nahraný – po převzetí můžete rovnou mýt.");
+  if (delivery.length) steps.push(`Kredit je na ${many ? "kartách" : "kartě"} nahraný – po převzetí můžete rovnou mýt.`);
   if (delivery.some((i) => i.giftTo)) {
-    steps.push("Dárkový poukaz s věnováním je v příloze – vytiskněte ho a předejte spolu s kartou. Obdarovaný si kartu může přidat do svého účtu kódem z poukazu.");
+    steps.push(
+      `${manyGifts ? "Dárkové poukazy s věnováním jsou v příloze – vytiskněte je a předejte spolu s kartami" : "Dárkový poukaz s věnováním je v příloze – vytiskněte ho a předejte spolu s kartou"}. Obdarovaný si kartu může přidat do svého účtu kódem z poukazu.`,
+    );
   }
   if (topups.length) steps.push("Kredit je na kartě připsaný a můžete ho ihned využít v mycím centru.");
   return steps.length ? { type: "steps", title: "Co bude dál", steps } : null;
@@ -147,7 +153,7 @@ export async function sendOrderConfirmation(order: OrderMailData, invoicePdf: Bu
 /** Objednávka byla dodatečně dokončena (po ručním vyřízení v administraci). */
 export async function sendOrderCompletedEmail(order: OrderMailData, invoicePdf: Buffer | null = null, vouchers: Attachment | null = null) {
   const cards = order.items.flatMap((i) => i.assignedCards);
-  const steps = nextSteps(order, false);
+  const steps = nextSteps(order, false, true);
   const mail = renderEmail({
     preheader: "Vaše objednávka je kompletně vyřízená.",
     kicker: `Objednávka č. ${order.orderIdentifier}`,
@@ -192,30 +198,6 @@ export async function sendShippedEmail(order: OrderMailData) {
     cta: trackUrl ? { label: "Sledovat zásilku", url: trackUrl } : { label: "Moje karty", url: `${APP_URL}/moje-karty` },
   });
   await sendMail({ to: customerEmail(order), subject: `${cards.length > 1 ? "Vaše karty jsou" : "Vaše karta je"} na cestě – objednávka č. ${order.orderIdentifier}`, ...mail });
-}
-
-/** Karta je připravená k osobnímu vyzvednutí. */
-export async function sendReadyForPickupEmail(order: OrderMailData) {
-  const cards = order.items.filter((i) => i.delivery).flatMap((i) => i.assignedCards);
-  const mail = renderEmail({
-    preheader: `Vyzvednout si ji můžete v mycím centru, ${COMPANY.washAddress}.`,
-    kicker: `Objednávka č. ${order.orderIdentifier}`,
-    heading: cards.length > 1 ? "Karty jsou připravené k vyzvednutí" : "Karta je připravená k vyzvednutí",
-    greeting: hello(order),
-    blocks: [
-      { type: "paragraph", text: `${cards.length > 1 ? "Vaše F.X. karty jsou připravené" : "Vaše F.X. karta je připravená"} k vyzvednutí. Kredit je už nahraný.` },
-      {
-        type: "details",
-        rows: [
-          ["Místo", `Mycí centrum F.X. CarWash\n${COMPANY.washAddress}`],
-          ...(cards.length ? ([[cards.length > 1 ? "Čísla karet" : "Číslo karty", cards.join(", ")]] as [string, string][]) : []),
-          ["Číslo objednávky", String(order.orderIdentifier)],
-        ],
-      },
-      { type: "paragraph", text: `Čas předání si prosím domluvte na telefonu ${COMPANY.phone}. Při převzetí stačí sdělit číslo objednávky.` },
-    ],
-  });
-  await sendMail({ to: customerEmail(order), subject: `Karta je připravená k vyzvednutí – objednávka č. ${order.orderIdentifier}`, ...mail });
 }
 
 /** Vrácení peněz + dobropis. */
@@ -294,7 +276,11 @@ export async function sendNewOrderNotification(order: OrderMailData, invoicePdf:
     blocks.push({
       type: "notice",
       tone: "warning",
-      text: `Připravit ${czCount(toShip, "kartu", "karty", "karet")} – ${pickup ? "osobní převzetí" : "odeslat Českou poštou"}. Po odeslání označte objednávku v administraci, zákazník dostane e-mail.`,
+      text: `Připravit ${czCount(toShip, "kartu", "karty", "karet")} – ${
+        pickup
+          ? "osobní převzetí. Domluvte se zákazníkem předání (telefon nebo e-mail) a po předání označte v administraci „Předáno zákazníkovi“."
+          : "odeslat Českou poštou. Po odeslání označte objednávku v administraci, zákazník dostane e-mail."
+      }`,
     });
   }
   blocks.push({
