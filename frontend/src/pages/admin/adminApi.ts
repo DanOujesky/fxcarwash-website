@@ -81,6 +81,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "order.shipping": "Změna stavu doručení",
   "order.note": "Úprava interní poznámky",
   "order.refund": "Vrácení peněz",
+  "order.cards_settled": "Karty z vrácené objednávky",
   "customer.discount": "Změna bonusu zákazníka",
   "card.assign": "Ruční přiřazení karty",
   "card.credit_adjust": "Úprava kreditu",

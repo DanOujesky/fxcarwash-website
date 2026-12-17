@@ -21,6 +21,8 @@ const describe = (e: Entry): string => {
       return `Nových ${d.imported}, existujících ${d.existing}`;
     case "order.refund":
       return `${d.amount} Kč, ${d.creditNote} – ${d.reason}`;
+    case "order.cards_settled":
+      return `${d.action === "stock" ? "Do skladu" : "Zablokováno"}: ${Array.isArray(d.cards) ? d.cards.join(", ") : ""}`;
     case "order.shipping":
       return `${d.status}${d.trackingNumber ? `, zásilka ${d.trackingNumber}` : ""}`;
     case "promo.create":

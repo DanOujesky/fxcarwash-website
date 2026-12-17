@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import type { CardStatus, Prisma } from "@prisma/client";
 import { prisma } from "../../config/db.js";
 import { logger } from "../../utils/logger.js";
+import { returnCardToStock } from "../../services/cardReturn.js";
 import { logAudit } from "../../utils/audit.js";
 import { adjustCardCredit, createOrUpdateCardInNayax, releaseCardToPool, setCardStatusInNayax } from "../../services/nayaxService.js";
 
@@ -292,10 +293,12 @@ export const reclaimCard = async (req: Request, res: Response) => {
   if (!card) return res.status(404).json({ error: "Karta nenalezena" });
   if (!card.userId) return res.status(400).json({ error: "Karta není přiřazena žádnému zákazníkovi" });
 
-  await prisma.card.update({
-    where: { number: cardNumber },
-    data: { status: "IN_STOCK", userId: null, assignedAt: null, credit: 0, email: null, name: null, cardId: null },
-  });
+  try {
+    await returnCardToStock(card, { actorId: req.user?.id, reason: "Vrácení karty do skladu" });
+  } catch (err: any) {
+    logger.error({ err: err?.message, cardNumber }, "Vrácení karty do skladu selhalo");
+    return res.status(500).json({ error: `Kartu se nepodařilo vrátit do skladu, zkuste to za chvíli znovu: ${err?.message}` });
+  }
   await logAudit(req, "card.reclaim", "card", cardNumber, { fromUser: card.userId, credit: card.credit });
   res.json({ success: true, message: `Karta ${cardNumber} vrácena do skladu` });
 };

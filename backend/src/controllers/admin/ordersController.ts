@@ -4,7 +4,8 @@ import type { Prisma, ShippingStatus } from "@prisma/client";
 import { prisma } from "../../config/db.js";
 import { logger } from "../../utils/logger.js";
 import { logAudit } from "../../utils/audit.js";
-import { ensureInvoice, fulfillOrder, loadOrder, nextCreditNoteNumber, giftVoucherAttachment } from "../../services/orderService.js";
+import { ensureInvoice, FullOrder, fulfillOrder, isFulfilling, loadOrder, nextCreditNoteNumber, giftVoucherAttachment } from "../../services/orderService.js";
+import { CardAction, cardsHeldFromOrder, settleOrderCards, takeBackTopups } from "../../services/cardReturn.js";
 import { sendCompletionMails } from "../../services/orderProcessing.js";
 import { renderCreditNotePdf } from "../../services/invoiceService.js";
 import {
@@ -47,8 +48,8 @@ export const listOrders = async (req: Request, res: Response) => {
     });
   }
   if (status) and.push({ status: status as any });
-  if (shipping) and.push({ shippingStatus: shipping as ShippingStatus });
-  if (problems) and.push({ items: { some: { fulfillment: { not: "DONE" } } } });
+  if (shipping) and.push({ shippingStatus: shipping as ShippingStatus, status: { not: "REFUNDED" } });
+  if (problems) and.push({ status: { not: "REFUNDED" }, items: { some: { fulfillment: { not: "DONE" } } } });
   if (from && !isNaN(+from)) and.push({ createdAt: { gte: from } });
   if (to && !isNaN(+to)) and.push({ createdAt: { lte: new Date(+to + 24 * 3600 * 1000 - 1) } });
   if (and.length) where.AND = and;
@@ -77,7 +78,7 @@ export const listOrders = async (req: Request, res: Response) => {
         items: { select: { name: true, quantity: true, delivery: true, shipping: true, fulfillment: true } },
       },
     }),
-    prisma.order.count({ where: { status: { not: "PENDING" }, items: { some: { fulfillment: { not: "DONE" } } } } }),
+    prisma.order.count({ where: { status: { notIn: ["PENDING", "REFUNDED"] }, items: { some: { fulfillment: { not: "DONE" } } } } }),
     prisma.order.count({ where: { status: "PAID", shippingStatus: "PENDING" } }),
   ]);
 
@@ -100,7 +101,7 @@ export const listOrders = async (req: Request, res: Response) => {
       companyName: o.companyName,
       summary: o.items.map((i) => `${i.quantity > 1 ? `${i.quantity}× ` : ""}${i.name}`).join(", "),
       pickup: o.items.some((i) => i.delivery && i.shipping === "op"),
-      hasProblem: o.items.some((i) => i.fulfillment !== "DONE"),
+      hasProblem: o.status !== "REFUNDED" && o.items.some((i) => i.fulfillment !== "DONE"),
     })),
   });
 };
@@ -117,7 +118,8 @@ export const getOrder = async (req: Request, res: Response) => {
   });
   if (!order || order.status === "PENDING") return res.status(404).json({ error: "Objednávka nenalezena" });
   const { invoicePdf, ...rest } = order;
-  res.json({ order: { ...rest, hasInvoice: !!invoicePdf, customerName: customerName(order), customerEmail: order.customerEmail ?? order.user.email } });
+  const heldCards = (await cardsHeldFromOrder(order)).map(({ number, status }) => ({ number, status }));
+  res.json({ order: { ...rest, heldCards, hasInvoice: !!invoicePdf, customerName: customerName(order), customerEmail: order.customerEmail ?? order.user.email } });
 };
 
 /** GET /admin/orders/:id/invoice – PDF faktury */
@@ -185,6 +187,7 @@ export const updateShipping = async (req: Request, res: Response) => {
 
   const order = await loadOrder(id);
   if (!order || order.status === "PENDING") return res.status(404).json({ error: "Objednávka nenalezena" });
+  if (order.status === "REFUNDED") return res.status(400).json({ error: "Za objednávku se vrátily peníze, doručení už se neřeší." });
   if (order.shippingStatus === "NOT_REQUIRED") return res.status(400).json({ error: "Objednávka neobsahuje fyzickou kartu" });
   if (status !== "PENDING" && !order.refundedAmount && order.items.some((i) => i.delivery && i.fulfillment !== "DONE")) {
     return res.status(400).json({ error: "Objednávka ještě nemá přiřazené všechny karty. Nejdřív ji dokončete tlačítkem „Zkusit znovu“." });
@@ -226,15 +229,49 @@ export const updateOrderNote = async (req: Request, res: Response) => {
   res.json({ success: true });
 };
 
+const CARD_ACTIONS: CardAction[] = ["stock", "block", "keep"];
+
+/** Uvolnění / blokace karet z vrácené objednávky + zápis do historie. Vrací text pro obsluhu. */
+async function settleCards(req: Request, order: FullOrder, action: CardAction) {
+  const { done, failed } = await settleOrderCards(order, action, req.user?.id ?? null);
+  if (done.length) await logAudit(req, "order.cards_settled", "order", order.id, { action, cards: done });
+  const verb = action === "stock" ? "Vráceno do skladu" : "Zablokováno";
+  return {
+    done,
+    failed,
+    message: [
+      done.length ? `${verb}: karta ${done.join(", ")}.` : "",
+      failed.length ? `Nepodařilo se u karty ${failed.join(", ")} – zkuste to v detailu objednávky znovu.` : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  };
+}
+
+/** POST /admin/orders/:id/cards – uvolnit / zablokovat karty z už vrácené objednávky */
+export const settleRefundedCards = async (req: Request, res: Response) => {
+  const action = req.body.action as CardAction;
+  if (action !== "stock" && action !== "block") return res.status(400).json({ error: "Neplatná akce" });
+  const order = await loadOrder(String(req.params.id));
+  if (!order) return res.status(404).json({ error: "Objednávka nenalezena" });
+  if (order.status !== "REFUNDED") return res.status(400).json({ error: "Nejdřív vraťte za objednávku celou částku." });
+  const { done, failed, message } = await settleCards(req, order, action);
+  if (failed.length) return res.status(502).json({ error: message });
+  res.json({ success: true, message: done.length ? message : "K objednávce už nepatří žádná karta." });
+};
+
 /** POST /admin/orders/:id/refund – vrácení peněz přes Stripe + dobropis */
 export const refundOrder = async (req: Request, res: Response) => {
   const id = String(req.params.id);
   const amount = Math.round(Number(req.body.amount));
   const reason = String(req.body.reason ?? "").trim().slice(0, 300);
   const notify = req.body.notify !== false;
+  const cardAction: CardAction = CARD_ACTIONS.includes(req.body.cardAction) ? req.body.cardAction : "keep";
+  const deductTopup = req.body.deductTopup === true;
 
   const order = await loadOrder(id);
   if (!order || order.status === "PENDING") return res.status(404).json({ error: "Objednávka nenalezena" });
+  if (isFulfilling(id)) return res.status(409).json({ error: "Objednávka se právě zpracovává, zkuste to za chvíli." });
 
   const refundable = order.totalPrice - order.refundedAmount;
   if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ error: "Zadejte částku k vrácení" });
@@ -274,20 +311,36 @@ export const refundOrder = async (req: Request, res: Response) => {
     const pdf = await renderCreditNotePdf(order, note);
     await prisma.creditNote.update({ where: { id: note.id }, data: { pdf: new Uint8Array(pdf) } });
 
+    await logAudit(req, "order.refund", "order", id, { amount, reason, creditNote: note.number, stripeRefundId: refund.id });
+
+    // Peníze už odešly – potíž s kartou nesmí vypadat jako nepovedené vrácení
+    const info: string[] = [];
+    let cardsCancelled: string[] = [];
+    if (amount === refundable) {
+      try {
+        const cards = await settleCards(req, order, cardAction);
+        cardsCancelled = cards.done;
+        if (cards.message) info.push(cards.message);
+        if (deductTopup) info.push(...(await takeBackTopups(order, req.user?.id ?? null)));
+      } catch (err: any) {
+        logger.error({ err: err?.message, orderId: id }, "Karty po vrácení peněz se nepodařilo zpracovat");
+        info.push("Karty se nepodařilo zpracovat – zkuste to v detailu objednávky znovu.");
+      }
+    }
+
     let mailInfo = "";
     if (notify) {
       try {
-        await sendRefundEmail(order, note, pdf);
+        await sendRefundEmail(order, note, pdf, cardsCancelled);
         mailInfo = " Zákazník dostal e-mail s dobropisem.";
       } catch (err: any) {
         mailInfo = ` E-mail se nepodařilo odeslat: ${err?.message}`;
       }
     }
 
-    await logAudit(req, "order.refund", "order", id, { amount, reason, creditNote: note.number, stripeRefundId: refund.id });
     res.json({
       success: true,
-      message: `Vráceno ${amount} Kč, dobropis ${note.number}.${mailInfo} Nezapomeňte případně odečíst kredit z karty zákazníka.`,
+      message: `Vráceno ${amount} Kč, dobropis ${note.number}.${info.map((i) => ` ${i}`).join("")}${mailInfo}`,
     });
   } catch (err: any) {
     logger.error({ err: err?.message, orderId: id }, "Vrácení platby selhalo");

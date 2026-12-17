@@ -11,6 +11,7 @@ import {
   updateShipping,
   updateOrderNote,
   refundOrder,
+  settleRefundedCards,
   downloadCreditNote,
   downloadGiftVouchers,
 } from "../controllers/admin/ordersController.js";
@@ -58,6 +59,7 @@ router.post("/orders/:id/fulfill", retryFulfillment);
 router.post("/orders/:id/shipping", updateShipping);
 router.patch("/orders/:id/note", updateOrderNote);
 router.post("/orders/:id/refund", refundOrder);
+router.post("/orders/:id/cards", settleRefundedCards);
 router.get("/credit-notes/:id/pdf", downloadCreditNote);
 
 // Zákazníci

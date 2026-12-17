@@ -159,7 +159,7 @@ export default function OrdersTab({
                       <div className="badges">
                         {o.hasProblem && <Badge tone="danger">Vyřídit</Badge>}
                         <Badge tone={ORDER_STATUS[o.status]?.tone}>{ORDER_STATUS[o.status]?.label ?? o.status}</Badge>
-                        {o.shippingStatus !== "NOT_REQUIRED" && (
+                        {o.shippingStatus !== "NOT_REQUIRED" && o.status !== "REFUNDED" && (
                           <Badge tone={SHIPPING_STATUS[o.shippingStatus]?.tone}>{SHIPPING_STATUS[o.shippingStatus]?.label}</Badge>
                         )}
                       </div>
@@ -204,6 +204,8 @@ type Item = {
   giftMessage: string | null;
 };
 
+type CardAction = "stock" | "block" | "keep";
+
 type OrderDetailData = {
   id: string;
   orderIdentifier: number;
@@ -236,6 +238,8 @@ type OrderDetailData = {
   promoDiscount: number;
   user: { id: string; discount: number; deletedAt: string | null };
   items: Item[];
+  /** Karty z objednávky, které má zákazník pořád na účtu. */
+  heldCards: { number: string; status: string }[];
   creditNotes: { id: string; number: string; amount: number; reason: string; createdAt: string }[];
 };
 
@@ -246,7 +250,7 @@ function OrderDetail({ id, onClose, onChanged, openCustomer }: { id: string; onC
   const [busy, setBusy] = useState<string | null>(null);
   const [tracking, setTracking] = useState("");
   const [note, setNote] = useState("");
-  const [refund, setRefund] = useState({ open: false, amount: "", reason: "", notify: true });
+  const [refund, setRefund] = useState({ open: false, amount: "", reason: "", notify: true, cardAction: "stock" as CardAction, deductTopup: true });
   const [history, setHistory] = useState<{ id: string; action: string; actorEmail: string | null; createdAt: string; details: any }[]>([]);
 
   const load = useCallback(() => {
@@ -263,6 +267,22 @@ function OrderDetail({ id, onClose, onChanged, openCustomer }: { id: string; onC
   }, [id]);
 
   useEffect(load, [load]);
+
+  const refunded = order?.status === "REFUNDED";
+  const remaining = order ? order.totalPrice - order.refundedAmount : 0;
+  const fullRefund = Number(refund.amount) === remaining;
+  const heldCards = order?.heldCards ?? [];
+  const heldList = heldCards.map((c) => c.number).join(", ");
+  const hasTopup = !!order?.items.some((i) => !i.delivery && i.fulfilledQuantity > 0);
+
+  const settleCards = (action: CardAction) => {
+    const question =
+      action === "stock"
+        ? `Uvolnit do skladu kartu ${heldList}? Zmizí zákazníkovi z účtu, kredit se vynuluje a karta půjde znovu prodat. Potvrďte jen tehdy, když ji máte fyzicky u sebe.`
+        : `Zablokovat kartu ${heldList}? Zákazník s ní už nezaplatí.`;
+    if (!window.confirm(question)) return;
+    run(`cards-${action}`, () => api(`/admin/orders/${id}/cards`, { method: "POST", body: { action } }));
+  };
 
   const byPost = !!order?.items.some((i) => i.delivery && i.shipping !== "op");
 
@@ -293,12 +313,12 @@ function OrderDetail({ id, onClose, onChanged, openCustomer }: { id: string; onC
         <div className="detail-stack">
           <div className="badges">
             <Badge tone={ORDER_STATUS[order.status]?.tone}>{ORDER_STATUS[order.status]?.label}</Badge>
-            {order.shippingStatus !== "NOT_REQUIRED" && <Badge tone={SHIPPING_STATUS[order.shippingStatus]?.tone}>{SHIPPING_STATUS[order.shippingStatus]?.label}</Badge>}
-            {order.refundedAmount > 0 && <Badge tone="muted">Vráceno {czk(order.refundedAmount)}</Badge>}
+            {order.shippingStatus !== "NOT_REQUIRED" && !refunded && <Badge tone={SHIPPING_STATUS[order.shippingStatus]?.tone}>{SHIPPING_STATUS[order.shippingStatus]?.label}</Badge>}
+            {order.refundedAmount > 0 && !refunded && <Badge tone="muted">Vráceno {czk(order.refundedAmount)}</Badge>}
           </div>
 
           {/* ---- problémy s vyřízením ---- */}
-          {order.items.some((i) => i.fulfillment !== "DONE") && (
+          {!refunded && order.items.some((i) => i.fulfillment !== "DONE") && (
             <div className="notice notice--error">
               <div>
                 <p className="notice-title">Objednávka není celá vyřízená</p>
@@ -340,7 +360,7 @@ function OrderDetail({ id, onClose, onChanged, openCustomer }: { id: string; onC
                         ? `Kredit ${czk(i.credit ?? 0)} na kartu · ${i.shipping === "op" ? "osobní převzetí" : "Česká pošta"}`
                         : `Karta ${i.cardNumber} · připsat ${czk((i.credit ?? 0) * i.quantity)}`}
                     </p>
-                    {i.assignedCards.length > 0 && <p className="muted">Přiřazené karty: {i.assignedCards.join(", ")}</p>}
+                    {i.assignedCards.length > 0 && <p className="muted">{refunded ? "Původně přiřazené karty" : "Přiřazené karty"}: {i.assignedCards.join(", ")}</p>}
                     {i.giftTo && (
                       <p className="muted">
                         Dárek pro {i.giftTo}
@@ -352,7 +372,7 @@ function OrderDetail({ id, onClose, onChanged, openCustomer }: { id: string; onC
                   <div className="num">
                     {czk(i.price * i.quantity)}
                     <div>
-                      <Badge tone={i.fulfillment === "DONE" ? "ok" : "danger"}>{i.fulfillment === "DONE" ? "Vyřízeno" : `${i.fulfilledQuantity}/${i.quantity}`}</Badge>
+                      {!refunded && <Badge tone={i.fulfillment === "DONE" ? "ok" : "danger"}>{i.fulfillment === "DONE" ? "Vyřízeno" : `${i.fulfilledQuantity}/${i.quantity}`}</Badge>}
                     </div>
                   </div>
                 </li>
@@ -402,7 +422,7 @@ function OrderDetail({ id, onClose, onChanged, openCustomer }: { id: string; onC
           </div>
 
           {/* ---- doručení ---- */}
-          {order.shippingStatus !== "NOT_REQUIRED" && (
+          {order.shippingStatus !== "NOT_REQUIRED" && !refunded && (
             <div>
               <h3 className="subhead">Doručení karty</h3>
               <KV
@@ -452,7 +472,7 @@ function OrderDetail({ id, onClose, onChanged, openCustomer }: { id: string; onC
               <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => run("resend", () => api(`/admin/orders/${id}/resend-invoice`, { method: "POST" }), "Odesláno")}>
                 {busy === "resend" ? "Odesílám…" : "Poslat fakturu zákazníkovi"}
               </button>
-              {order.items.some((i) => i.giftTo && i.assignedCards.length > 0) && (
+              {!refunded && order.items.some((i) => i.giftTo && i.assignedCards.length > 0) && (
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
@@ -484,12 +504,40 @@ function OrderDetail({ id, onClose, onChanged, openCustomer }: { id: string; onC
             )}
           </div>
 
+          {/* ---- karty z vrácené objednávky ---- */}
+          {refunded && heldCards.length > 0 && (
+            <div>
+              <h3 className="subhead">Karty z vrácené objednávky</h3>
+              <p className="muted">
+                Zákazník má na účtu pořád {heldCards.map((c) => `kartu ${c.number}${c.status === "ASSIGNED" ? "" : c.status === "LOST" ? " (ztracená)" : " (zablokovaná)"}`).join(", ")}.
+              </p>
+              <div className="actions">
+                <button type="button" className="btn btn-white btn-sm" disabled={!!busy} onClick={() => settleCards("stock")}>
+                  {busy === "cards-stock" ? "Uvolňuji…" : "Uvolnit do skladu"}
+                </button>
+                {heldCards.some((c) => c.status === "ASSIGNED") && (
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => settleCards("block")}>
+                    {busy === "cards-block" ? "Blokuji…" : "Zablokovat"}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* ---- vrácení peněz ---- */}
           {order.totalPrice - order.refundedAmount > 0 && (
             <div>
               <h3 className="subhead">Vrácení peněz</h3>
               {!refund.open ? (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRefund({ open: true, amount: String(order.totalPrice - order.refundedAmount), reason: "", notify: true })}>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRefund({
+                      open: true,
+                      amount: String(remaining),
+                      reason: "",
+                      notify: true,
+                      // Předanou nebo odeslanou kartu má zákazník – do skladu ji nejde dát, dokud ji nevrátí
+                      cardAction: ["SHIPPED", "DELIVERED"].includes(order.shippingStatus) ? "block" : "stock",
+                      deductTopup: true,
+                    })}>
                   Vrátit peníze…
                 </button>
               ) : (
@@ -497,7 +545,7 @@ function OrderDetail({ id, onClose, onChanged, openCustomer }: { id: string; onC
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (!window.confirm(`Opravdu vrátit ${refund.amount} Kč zákazníkovi? Peníze odejdou okamžitě přes Stripe.`)) return;
-                    run("refund", () => api(`/admin/orders/${id}/refund`, { method: "POST", body: { amount: Number(refund.amount), reason: refund.reason, notify: refund.notify } }), "Vráceno").then(() =>
+                    run("refund", () => api(`/admin/orders/${id}/refund`, { method: "POST", body: { amount: Number(refund.amount), reason: refund.reason, notify: refund.notify, cardAction: refund.cardAction, deductTopup: refund.deductTopup } }), "Vráceno").then(() =>
                       setRefund((r) => ({ ...r, open: false })),
                     );
                   }}
@@ -516,7 +564,23 @@ function OrderDetail({ id, onClose, onChanged, openCustomer }: { id: string; onC
                     <input type="checkbox" checked={refund.notify} onChange={(e) => setRefund({ ...refund, notify: e.target.checked })} />
                     <span>Poslat zákazníkovi e-mail s dobropisem</span>
                   </label>
-                  <p className="field-hint">Kredit na kartě se automaticky neodečítá – pokud je potřeba, upravte ho v detailu zákazníka.</p>
+                  {fullRefund && heldCards.length > 0 && (
+                    <div className="field" style={{ marginTop: 16 }}>
+                      <label htmlFor="refund-cards">Co s kartou {heldList}</label>
+                      <select id="refund-cards" value={refund.cardAction} onChange={(e) => setRefund({ ...refund, cardAction: e.target.value as CardAction })}>
+                        <option value="stock">Uvolnit do skladu – máme ji u sebe</option>
+                        <option value="block">Zablokovat – má ji zákazník</option>
+                        <option value="keep">Nechat zákazníkovi i s kreditem</option>
+                      </select>
+                    </div>
+                  )}
+                  {fullRefund && hasTopup && (
+                    <label className="check">
+                      <input type="checkbox" checked={refund.deductTopup} onChange={(e) => setRefund({ ...refund, deductTopup: e.target.checked })} />
+                      <span>Odečíst dobitý kredit z karty (nejvýš zbývající zůstatek)</span>
+                    </label>
+                  )}
+                  {!fullRefund && <p className="field-hint">Při částečném vrácení zůstanou karty i kredit zákazníkovi beze změny.</p>}
                   <div className="actions">
                     <button type="submit" className="btn btn-white btn-sm" disabled={!!busy}>
                       {busy === "refund" ? "Vracím…" : "Vrátit peníze"}

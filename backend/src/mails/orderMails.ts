@@ -201,7 +201,7 @@ export async function sendShippedEmail(order: OrderMailData) {
 }
 
 /** Vrácení peněz + dobropis. */
-export async function sendRefundEmail(order: OrderMailData, note: Pick<CreditNote, "number" | "amount" | "reason">, pdf: Buffer) {
+export async function sendRefundEmail(order: OrderMailData, note: Pick<CreditNote, "number" | "amount" | "reason">, pdf: Buffer, cancelledCards: string[] = []) {
   const mail = renderEmail({
     preheader: `Vrátili jsme Vám ${czk(note.amount)}.`,
     kicker: `Objednávka č. ${order.orderIdentifier}`,
@@ -221,6 +221,9 @@ export async function sendRefundEmail(order: OrderMailData, note: Pick<CreditNot
           ["K faktuře", order.orderFullNumber],
         ],
       },
+      ...(cancelledCards.length
+        ? [{ type: "paragraph" as const, text: `${cancelledCards.length > 1 ? "Karty" : "Kartu"} č. ${cancelledCards.join(", ")} z této objednávky jsme zrušili, kredit na ${cancelledCards.length > 1 ? "nich" : "ní"} už nejde použít.` }]
+        : []),
       { type: "paragraph", text: "Opravný daňový doklad (dobropis) najdete v příloze. Pokud máte jakýkoliv dotaz, stačí odpovědět na tento e-mail." },
     ],
   });
