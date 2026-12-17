@@ -258,7 +258,8 @@ export const exportCustomers = async (req: Request, res: Response) => {
 export const listAudit = async (req: Request, res: Response) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const entityId = req.query.entityId ? String(req.query.entityId) : undefined;
-  const where = entityId ? { entityId } : {};
+  // Technické značky o průběhu objednávek sem nepatří – historie je o zásazích lidí
+  const where = { ...(entityId ? { entityId } : {}), action: { not: { startsWith: "system." } } };
   const [total, entries] = await Promise.all([
     prisma.auditLog.count({ where }),
     prisma.auditLog.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * 50, take: 50 }),

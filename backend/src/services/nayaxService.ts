@@ -1,9 +1,57 @@
 import { prisma } from "../config/db.js";
 import { logger } from "../utils/logger.js";
+import { Agent, fetch as undiciFetch } from "undici";
 
 const BASE_URL = process.env.NAYAX_BASE_URL;
 const NAYAX_TOKEN = process.env.NAYAX_TOKEN;
 const ACTOR_ID = Number(process.env.NAYAX_ACTOR_ID);
+
+/**
+ * Spojení s Nayaxem občas vůbec nenaváže (výchozí čekání je 10 s a pak „fetch failed“),
+ * přitom hned další pokus projde do desetin sekundy. Proto čekáme krátce a zkoušíme znovu.
+ */
+const dispatcher = new Agent({ connect: { timeout: 4_000 }, headersTimeout: 30_000, bodyTimeout: 30_000 });
+const RETRY_DELAYS_MS = [300, 1_000, 2_000];
+
+/** Text chyby, když požadavek do Nayaxu prokazatelně neodešel – lze ho bez rizika zopakovat. */
+export const NAYAX_UNREACHABLE = "Nayax je dočasně nedostupný";
+
+const NOT_SENT_CODES = new Set(["UND_ERR_CONNECT_TIMEOUT", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH"]);
+
+/** Spojení se vůbec nenavázalo, požadavek tedy Nayax nemohl zpracovat. */
+export const wasNotSent = (err: any): boolean => {
+  const cause = err?.cause ?? err;
+  if (Array.isArray(cause?.errors) && cause.errors.length) return cause.errors.every((e: any) => wasNotSent(e));
+  return NOT_SENT_CODES.has(cause?.code) || (cause?.code === "ETIMEDOUT" && cause?.syscall === "connect");
+};
+
+/**
+ * Odešle požadavek a při výpadku spojení ho zopakuje. Zápisy (POST/PUT) opakujeme
+ * jen tehdy, když se spojení vůbec nenavázalo – jinak by se kredit mohl připsat dvakrát.
+ */
+async function requestWithRetry(url: string, init: RequestInit) {
+  const isRead = (init.method ?? "GET") === "GET";
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await undiciFetch(url, { ...(init as any), dispatcher });
+      return { ok: response.ok, status: response.status, statusText: response.statusText, text: await response.text() };
+    } catch (err: any) {
+      const notSent = wasNotSent(err);
+      const reason = err?.cause?.code ?? err?.cause?.message ?? err?.message;
+      const delay = RETRY_DELAYS_MS[attempt];
+      logger.warn({ url, method: init.method ?? "GET", attempt: attempt + 1, reason }, "Nayax API ← spojení selhalo");
+      if (delay === undefined || !(isRead || notSent)) {
+        throw new Error(
+          notSent || isRead
+            ? `${NAYAX_UNREACHABLE} (${reason})`
+            : `Nayax nepotvrdil výsledek (${reason}) – před opakováním ověřte zůstatek karty`,
+          { cause: err },
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
 
 export const fetchNayax = async (
   endpoint: string,
@@ -21,12 +69,11 @@ export const fetchNayax = async (
     "Nayax API → odesílám request",
   );
 
-  const response = await fetch(url, {
+  const response = await requestWithRetry(url, {
     ...options,
-    headers: { ...defaultHeaders, ...options.headers },
+    headers: { ...defaultHeaders, ...(options.headers as Record<string, string>) },
   });
-
-  const responseText = await response.text();
+  const responseText = response.text;
 
   if (!response.ok) {
     logger.error(
@@ -424,7 +471,10 @@ export const addCreditToCard = async (
     "addCreditToCard: response missing value — re-fetching balance",
   );
 
-  const cardData = await getCardByIdentifier(cardIdentifier);
+  // Kredit už je v tuto chvíli připsaný – chyba nesmí vypadat jako bezpečně opakovatelná
+  const cardData = await getCardByIdentifier(cardIdentifier).catch(() => {
+    throw new Error("Kredit byl odeslán, ale nový zůstatek se nepodařilo načíst – před opakováním ověřte zůstatek karty");
+  });
   const fetched = Array.isArray(cardData) ? cardData[0] : cardData;
   const balance = fetched?.CardCreditAttributes?.Credit;
 

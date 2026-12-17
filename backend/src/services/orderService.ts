@@ -1,6 +1,6 @@
 import { prisma } from "../config/db.js";
 import { logger } from "../utils/logger.js";
-import { addCreditToCard, assignCardFromPool, createOrUpdateCardInNayax, releaseCardToPool } from "./nayaxService.js";
+import { addCreditToCard, assignCardFromPool, createOrUpdateCardInNayax, NAYAX_UNREACHABLE, releaseCardToPool } from "./nayaxService.js";
 import crypto from "crypto";
 import { renderGiftVoucherPdf, renderInvoicePdf } from "./invoiceService.js";
 import { LOW_STOCK_THRESHOLD } from "../constants/products.js";
@@ -21,6 +21,7 @@ export async function ensureInvoice(order: FullOrder): Promise<Buffer> {
   await prisma.order.update({
     where: { id: order.id },
     data: { invoicePdf: new Uint8Array(pdf), invoiceIssuedAt: issuedAt },
+    select: { id: true },
   });
   order.invoicePdf = pdf as any;
   order.invoiceIssuedAt = issuedAt;
@@ -31,12 +32,21 @@ export type FulfillmentFailure = { itemId: string; itemName: string; error: stri
 
 const running = new Set<string>();
 
+const MAX_AUTO_ATTEMPTS = 50;
+
+/**
+ * Smí položku bez dozoru zopakovat automat? Novou kartu ano (kredit se na ni nastavuje
+ * napevno), dobití jen když požadavek prokazatelně neodešel – jinak hrozí dvojí připsání.
+ */
+export const isAutoRetryable = (item: { delivery: boolean; fulfillmentError: string | null; fulfillmentAttempts: number }) =>
+  item.fulfillmentAttempts < MAX_AUTO_ATTEMPTS && (item.delivery || !!item.fulfillmentError?.includes(NAYAX_UNREACHABLE));
+
 /**
  * Vyřízení zaplacené objednávky: přiřazení karet ze skladu (každý kus zvlášť),
  * založení v Nayaxu a dobití kreditu. Lze bezpečně volat opakovaně –
  * zpracuje jen to, co ještě vyřízené není.
  */
-export async function fulfillOrder(orderId: string): Promise<{ failures: FulfillmentFailure[]; completedNow: boolean }> {
+export async function fulfillOrder(orderId: string, opts: { auto?: boolean } = {}): Promise<{ failures: FulfillmentFailure[]; completedNow: boolean }> {
   if (running.has(orderId)) {
     throw new Error("Objednávka se právě zpracovává, zkuste to za chvíli.");
   }
@@ -53,6 +63,10 @@ export async function fulfillOrder(orderId: string): Promise<{ failures: Fulfill
 
     for (const item of order.items) {
       if (item.fulfillment === "DONE") continue;
+      if (opts.auto && !isAutoRetryable(item)) {
+        failures.push({ itemId: item.id, itemName: item.name, error: item.fulfillmentError ?? "Čeká na zpracování" });
+        continue;
+      }
 
       let fulfilled = item.fulfilledQuantity;
       const assigned = [...item.assignedCards];

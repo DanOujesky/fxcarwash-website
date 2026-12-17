@@ -16,6 +16,9 @@ const customerEmail = (o: OrderMailData) => o.customerEmail || o.user.email;
 const customerFirstName = (o: OrderMailData) => o.customerFirstName || o.user.firstName;
 const hello = (o: OrderMailData) => `Dobrý den, ${customerFirstName(o)},`;
 
+const invoiceAttachment = (o: OrderMailData, pdf: Buffer | null): Attachment[] =>
+  pdf ? [{ filename: `faktura-${o.orderFullNumber}.pdf`, content: pdf }] : [];
+
 const czCount = (n: number, one: string, few: string, many: string) => `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
 
 function itemsBlock(order: OrderMailData, title = "Souhrn objednávky"): EmailBlock {
@@ -84,7 +87,7 @@ function nextSteps(order: OrderMailData, hasProblem: boolean): EmailBlock | null
 /* -------------------------------------------------------------------------- */
 
 /** Potvrzení objednávky zákazníkovi + faktura v příloze. */
-export async function sendOrderConfirmation(order: OrderMailData, invoicePdf: Buffer, failures: FulfillmentFailure[] = [], vouchers: Attachment | null = null) {
+export async function sendOrderConfirmation(order: OrderMailData, invoicePdf: Buffer | null, failures: FulfillmentFailure[] = [], vouchers: Attachment | null = null) {
   const hasProblem = failures.length > 0;
   const onlyTopup = order.items.every((i) => !i.delivery);
   const firstTopup = order.items.find((i) => !i.delivery);
@@ -97,13 +100,11 @@ export async function sendOrderConfirmation(order: OrderMailData, invoicePdf: Bu
       ? `Platba za dobití kreditu přijata – objednávka č. ${order.orderIdentifier}`
       : `Potvrzení objednávky č. ${order.orderIdentifier}`;
 
+  const invoiceText = invoicePdf
+    ? "Platba proběhla v pořádku a fakturu – daňový doklad – najdete v příloze tohoto e-mailu."
+    : "Platba proběhla v pořádku. Fakturu – daňový doklad – Vám pošleme v samostatném e-mailu.";
   const blocks: EmailBlock[] = [
-    {
-      type: "paragraph",
-      text: onlyTopup
-        ? "děkujeme za dobití kreditu. Platba proběhla v pořádku a fakturu – daňový doklad – najdete v příloze tohoto e-mailu."
-        : "děkujeme za objednávku. Platba proběhla v pořádku a fakturu – daňový doklad – najdete v příloze tohoto e-mailu.",
-    },
+    { type: "paragraph", text: `${onlyTopup ? "děkujeme za dobití kreditu." : "děkujeme za objednávku."} ${invoiceText}` },
   ];
   if (hasProblem) {
     blocks.push({
@@ -139,27 +140,28 @@ export async function sendOrderConfirmation(order: OrderMailData, invoicePdf: Bu
     to: customerEmail(order),
     subject,
     ...mail,
-    attachments: [{ filename: `faktura-${order.orderFullNumber}.pdf`, content: invoicePdf }, ...(vouchers ? [vouchers] : [])],
+    attachments: [...invoiceAttachment(order, invoicePdf), ...(vouchers ? [vouchers] : [])],
   });
 }
 
 /** Objednávka byla dodatečně dokončena (po ručním vyřízení v administraci). */
-export async function sendOrderCompletedEmail(order: OrderMailData, vouchers: Attachment | null = null) {
+export async function sendOrderCompletedEmail(order: OrderMailData, invoicePdf: Buffer | null = null, vouchers: Attachment | null = null) {
   const cards = order.items.flatMap((i) => i.assignedCards);
+  const steps = nextSteps(order, false);
   const mail = renderEmail({
-    preheader: "Vše je hotové – karty a kredit jsou připravené.",
+    preheader: "Vaše objednávka je kompletně vyřízená.",
     kicker: `Objednávka č. ${order.orderIdentifier}`,
     heading: "Objednávka je dokončená",
     greeting: hello(order),
     blocks: [
-      { type: "paragraph", text: "omlouváme se za zdržení. Vaši objednávku jsme dokončili a vše je připravené." },
+      { type: "paragraph", text: `omlouváme se za zdržení. Vaši objednávku jsme dokončili.${invoicePdf ? " Fakturu – daňový doklad – najdete v příloze." : ""}` },
       ...(cards.length ? [{ type: "details", rows: [[cards.length > 1 ? "Čísla karet" : "Číslo karty", cards.join(", ")]] } as EmailBlock] : []),
-      ...(vouchers ? [{ type: "paragraph", text: "Dárkový poukaz s věnováním najdete v příloze – stačí ho vytisknout." } as EmailBlock] : []),
       itemsBlock(order, "Obsah objednávky"),
+      ...(steps ? [steps] : []),
     ],
     cta: { label: "Moje karty", url: `${APP_URL}/moje-karty` },
   });
-  await sendMail({ to: customerEmail(order), subject: `Objednávka č. ${order.orderIdentifier} je dokončená`, ...mail, attachments: vouchers ? [vouchers] : undefined });
+  await sendMail({ to: customerEmail(order), subject: `Objednávka č. ${order.orderIdentifier} je dokončená`, ...mail, attachments: [...invoiceAttachment(order, invoicePdf), ...(vouchers ? [vouchers] : [])] });
 }
 
 /** Karta byla odeslána poštou. */
@@ -270,7 +272,7 @@ export async function sendWaitlistAvailableEmail(entry: { firstName: string; ema
 /* ----------------------------- interní e-maily ----------------------------- */
 
 /** Nová objednávka – pro provozovatele. */
-export async function sendNewOrderNotification(order: OrderMailData, invoicePdf: Buffer, failures: FulfillmentFailure[] = []) {
+export async function sendNewOrderNotification(order: OrderMailData, invoicePdf: Buffer | null, failures: FulfillmentFailure[] = [], resolved = false) {
   const delivery = order.items.filter((i) => i.delivery);
   const blocks: EmailBlock[] = [];
   if (failures.length) {
@@ -279,6 +281,12 @@ export async function sendNewOrderNotification(order: OrderMailData, invoicePdf:
       tone: "danger",
       text: `Objednávku se nepodařilo celou vyřídit automaticky:\n${failures.map((f) => `• ${f.itemName}: ${f.error}`).join("\n")}\nVyřešte ji v administraci (Objednávky → Problémy).`,
     });
+  }
+  if (resolved) {
+    blocks.push({ type: "notice", tone: "info", text: "Objednávka, která se nejdřív nepodařila celá vyřídit, je teď hotová. Čísla karet najdete u položek níže." });
+  }
+  if (!invoicePdf) {
+    blocks.push({ type: "notice", tone: "danger", text: "Fakturu se nepodařilo vytvořit a zákazník ji nedostal. Pošlete mu ji z administrace (detail objednávky → Faktura)." });
   }
   if (delivery.length) {
     const toShip = delivery.reduce((s, i) => s + i.quantity, 0);
@@ -307,7 +315,7 @@ export async function sendNewOrderNotification(order: OrderMailData, invoicePdf:
   const mail = renderEmail({
     preheader: `${czk(order.totalPrice)} · ${order.customerFirstName || order.user.firstName} ${order.customerLastName || order.user.lastName}`,
     kicker: `Objednávka č. ${order.orderIdentifier} · faktura ${order.orderFullNumber}`,
-    heading: failures.length ? "Nová objednávka – vyžaduje zásah" : "Nová objednávka",
+    heading: resolved ? "Objednávka je dokončená" : failures.length ? "Nová objednávka – vyžaduje zásah" : "Nová objednávka",
     blocks,
     cta: { label: "Otevřít v administraci", url: `${APP_URL}/admin?tab=objednavky&order=${order.id}` },
     internal: true,
@@ -316,9 +324,9 @@ export async function sendNewOrderNotification(order: OrderMailData, invoicePdf:
     to: companyInbox(),
     kind: "system",
     replyTo: customerEmail(order),
-    subject: `${failures.length ? "[ZÁSAH] " : ""}Objednávka č. ${order.orderIdentifier} – ${czk(order.totalPrice)} – ${order.customerLastName || order.user.lastName}`,
+    subject: `${resolved ? "[VYŘEŠENO] " : failures.length ? "[ZÁSAH] " : ""}Objednávka č. ${order.orderIdentifier} – ${czk(order.totalPrice)} – ${order.customerLastName || order.user.lastName}`,
     ...mail,
-    attachments: [{ filename: `faktura-${order.orderFullNumber}.pdf`, content: invoicePdf }],
+    attachments: invoiceAttachment(order, invoicePdf),
   });
 }
 

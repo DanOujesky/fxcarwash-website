@@ -172,7 +172,7 @@ await orders.sendOrderConfirmation(topupOrder, topupInvoice);
 await orders.sendOrderConfirmation(topupOrder, topupInvoice, failures);
 await orders.sendNewOrderNotification(giftOrder, invoice);
 await orders.sendNewOrderNotification(topupOrder, topupInvoice, failures);
-await orders.sendOrderCompletedEmail(topupOrder);
+await orders.sendOrderCompletedEmail(giftOrder, invoice, voucher);
 await orders.sendShippedEmail(shippedOrder);
 await orders.sendReadyForPickupEmail(pickupOrder);
 await orders.sendRefundEmail({ ...topupOrder, refundedAmount: 500 }, note, creditNote);
